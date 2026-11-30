@@ -74,12 +74,12 @@ function renderStatus() {
   badge.textContent = { live: 'Live', scheduled: 'Not live', ended: 'Ended' }[status];
 
   const hasVideo = !!parseYouTubeId(w?.videoId || '');
-  $('mod-go-live').disabled = status === 'live' || !hasVideo;
+  $('mod-go-live').disabled = status === 'live';
   $('mod-end').disabled = status !== 'live';
   $('mod-status-hint').textContent = {
     scheduled: hasVideo
       ? 'The audience sees a countdown. Press Go live once the Zoom broadcast is running on YouTube.'
-      : 'Save a YouTube live link above before going live.',
+      : 'The audience sees a countdown. When the broadcast starts, paste its YouTube link above and press Go live.',
     live: 'The audience is watching the broadcast now.',
     ended: 'The audience sees the replay. Q&A and chat are closed. Reset when you are ready to set up the next webinar.',
   }[status];
@@ -92,23 +92,41 @@ function renderStatus() {
 function bindSetup() {
   const form = $('mod-setup-form');
   form.addEventListener('input', () => { state.setupDirty = true; $('mod-video-error').hidden = true; });
-  form.addEventListener('submit', (event) => {
-    event.preventDefault();
+  const videoError = (text) => {
+    $('mod-video-error').textContent = text;
+    $('mod-video-error').hidden = false;
+    $('mod-video').focus();
+  };
+
+  /** Save the form. The YouTube link may stay empty until the broadcast starts. */
+  const saveSetup = (message = 'Webinar details saved.') => {
     const rawVideo = $('mod-video').value.trim();
     const videoId = rawVideo ? parseYouTubeId(rawVideo) : '';
-    if (videoId === null) { $('mod-video-error').hidden = false; $('mod-video').focus(); return; }
+    if (videoId === null) { videoError('Not a valid YouTube link.'); return Promise.resolve(false); }
     const starts = $('mod-starts').value ? new Date($('mod-starts').value).getTime() : 0;
-    run(state.store.saveWebinar({
+    return run(state.store.saveWebinar({
       title: $('mod-title').value.trim().slice(0, 160),
       startsAt: Number.isFinite(starts) ? starts : 0,
       speakers: $('mod-speakers').value.trim().slice(0, 300),
       description: $('mod-description').value.trim().slice(0, 1500),
       videoId,
-    }), 'Webinar details saved.').then((ok) => { if (ok) { state.setupDirty = false; fillSetup(); } });
+    }), message).then((ok) => { if (ok) { state.setupDirty = false; fillSetup(); } return ok; });
+  };
+
+  form.addEventListener('submit', (event) => {
+    event.preventDefault();
+    saveSetup();
   });
 
-  $('mod-go-live').addEventListener('click', () => {
-    if (state.setupDirty && !window.confirm('You have unsaved changes to the webinar details. Go live with the last saved details?')) return;
+  // Go live saves whatever is in the form first, so the link can be pasted
+  // at the last moment and the broadcast started with one click.
+  $('mod-go-live').addEventListener('click', async () => {
+    const rawVideo = $('mod-video').value.trim();
+    if (!rawVideo) { videoError('Paste the YouTube link of the broadcast first, then press Go live.'); return; }
+    if (!parseYouTubeId(rawVideo)) { videoError('Not a valid YouTube link.'); return; }
+    if (state.setupDirty || !state.webinar) {
+      if (!(await saveSetup(''))) return;
+    }
     run(state.store.setStatus('live'), 'You are live. The audience now sees the broadcast.');
   });
   $('mod-end').addEventListener('click', () => {
@@ -432,7 +450,7 @@ function downloadCsv(list, title, when) {
 }
 
 /** Fill and open the report window. */
-function showReport({ kicker, webinar, attendance, stats, questions, polls, chatCount }) {
+function showReport({ kicker, webinar, attendance, stats, questions, polls }) {
   const people = asList(attendance);
   const summary = summarizeAttendance(people);
   const approved = asList(questions);
@@ -447,9 +465,7 @@ function showReport({ kicker, webinar, attendance, stats, questions, polls, chat
     tile(summary.viewers, 'viewers'),
     tile(stats?.peak || 0, 'at the same time (most)'),
     tile(`${summary.avgMinutes} min`, 'average watch time'),
-    tile(approved.length, 'questions'),
-    // The live chat list only holds the newest 100, so the count is shown once archived.
-    chatCount == null ? null : tile(chatCount, 'chat messages')));
+    tile(approved.length, 'questions')));
 
   if (!summary.viewers) {
     body.append(el('p', { class: 'live-mod-none', text: 'No viewers were counted. Viewers are counted only while the webinar is live.' }));
@@ -460,7 +476,7 @@ function showReport({ kicker, webinar, attendance, stats, questions, polls, chat
     body.append(el('div', { class: 'live-poll-options' }, summary.countries.map((c) => barRow(
       countryName(c.code), c.count, Math.round((c.count / summary.viewers) * 100),
     ))));
-    body.append(el('p', { class: 'live-mod-hint', text: 'Countries are estimated from each viewer’s time zone, so neighbouring countries in the same time zone can be mixed up.' }));
+    body.append(el('p', { class: 'live-mod-hint', text: 'Countries are the ones viewers chose when they joined. For anyone who did not choose, the country is estimated from their time zone.' }));
   }
 
   if (pollList.length) {
@@ -476,7 +492,7 @@ function showReport({ kicker, webinar, attendance, stats, questions, polls, chat
 
   body.append(el('h3', { text: `People who gave their name (${summary.participants.length})` }));
   if (!summary.participants.length) {
-    body.append(el('p', { class: 'live-mod-none', text: 'Nobody introduced themselves. Names are only known for people who asked a question or chatted.' }));
+    body.append(el('p', { class: 'live-mod-none', text: 'Nobody gave their name. A name is optional when joining and needed only to ask a question or chat.' }));
   } else {
     const rows = summary.participants.map((p) => el('tr', {},
       el('td', { text: p.name }), el('td', { text: p.role || '' }),

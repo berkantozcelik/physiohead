@@ -66,10 +66,70 @@ const state = {
 function loadProfile() {
   try {
     const saved = JSON.parse(localStorage.getItem(PROFILE_KEY) || 'null');
-    const name = cleanText(saved?.name, LIMITS.name);
-    if (name) return { name, role: cleanText(saved.role, LIMITS.role) || '' };
+    const name = cleanText(saved?.name, LIMITS.name) || '';
+    const country = /^[A-Z]{2}$/.test(saved?.country || '') ? saved.country : '';
+    if (name || country) return { name, role: cleanText(saved.role, LIMITS.role) || '', country };
   } catch { /* storage blocked: ask again each visit */ }
   return null;
+}
+
+/** The visitor's country as guessed from the browser's time zone, or ''. */
+function guessCountry() {
+  try {
+    return countryFromTimeZone(Intl.DateTimeFormat().resolvedOptions().timeZone, TIME_ZONE_COUNTRIES);
+  } catch {
+    return '';
+  }
+}
+
+// ---- welcome: country (required), name and profession (optional) ---------
+let welcomeShown = false;
+
+function fillCountries() {
+  const select = $('live-welcome-country');
+  if (select.options.length) return;
+  let names = null;
+  try { names = new Intl.DisplayNames(['en'], { type: 'region' }); } catch { /* old browser */ }
+  const nameOf = (code) => { try { return names?.of(code) || code; } catch { return code; } };
+  const countries = [...new Set(Object.values(TIME_ZONE_COUNTRIES))]
+    .map((code) => ({ code, name: nameOf(code) }))
+    .sort((x, y) => x.name.localeCompare(y.name, 'en'));
+  select.append(el('option', { value: '', text: 'Choose your country' }));
+  const guess = countries.find((c) => c.code === guessCountry());
+  if (guess) select.append(el('option', { value: guess.code, text: guess.name }), el('option', { disabled: true, text: '──────────' }));
+  countries.forEach((c) => select.append(el('option', { value: c.code, text: c.name })));
+}
+
+/** Ask once, when a webinar is planned or live, unless the country is known. */
+function maybeWelcome() {
+  const status = state.webinar?.status;
+  if (welcomeShown || state.profile?.country || (status !== 'scheduled' && status !== 'live')) return;
+  welcomeShown = true;
+  fillCountries();
+  $('live-welcome-name').value = state.profile?.name || '';
+  $('live-welcome-role').value = state.profile?.role || '';
+  const dialog = $('live-welcome');
+  if (typeof dialog.showModal === 'function') dialog.showModal();
+  else dialog.setAttribute('open', '');
+}
+
+function bindWelcome() {
+  const dialog = $('live-welcome');
+  // The country is required, so Escape does not skip the question.
+  dialog.addEventListener('cancel', (event) => event.preventDefault());
+  $('live-welcome-form').addEventListener('submit', (event) => {
+    event.preventDefault();
+    const country = $('live-welcome-country').value;
+    if (!/^[A-Z]{2}$/.test(country)) { $('live-welcome-error').hidden = false; $('live-welcome-country').focus(); return; }
+    saveProfile({
+      name: cleanText($('live-welcome-name').value, LIMITS.name) || '',
+      role: cleanText($('live-welcome-role').value, LIMITS.role) || '',
+      country,
+    });
+    if (dialog.open) dialog.close();
+    else dialog.removeAttribute('open');
+  });
+  $('live-welcome-country').addEventListener('change', () => { $('live-welcome-error').hidden = true; });
 }
 
 function saveProfile(profile) {
@@ -87,12 +147,10 @@ function saveProfile(profile) {
 function updateAttendance() {
   const live = state.webinar?.status === 'live' && state.uid && !state.readOnly;
   if (live && !state.stopAttendance) {
-    let timeZone = '';
-    try { timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone; } catch { /* unknown */ }
     // Mark as started first: starting can trigger an update that calls this again.
     let stop = () => {};
     state.stopAttendance = () => stop();
-    stop = state.store.startAttendance({ country: countryFromTimeZone(timeZone, TIME_ZONE_COUNTRIES) });
+    stop = state.store.startAttendance({ country: state.profile?.country || guessCountry() });
     if (state.profile) state.store.setAttendanceProfile(state.profile).catch(() => {});
   } else if (!live && state.stopAttendance) {
     state.stopAttendance();
@@ -103,7 +161,7 @@ function updateAttendance() {
 function renderIdentity() {
   const box = $('live-identity');
   clear(box);
-  if (!state.profile) { box.hidden = true; return; }
+  if (!state.profile?.name) { box.hidden = true; return; }
   box.hidden = false;
   box.append(
     'Taking part as ',
@@ -128,9 +186,9 @@ function closeProfile() {
   state.afterProfile = null;
 }
 
-/** Run `action(profile)` now, or after the visitor has introduced themselves. */
+/** Run `action(profile)` now, or after the visitor has given a name. */
 function withProfile(action) {
-  if (state.profile) action(state.profile);
+  if (state.profile?.name) action(state.profile);
   else openProfile(action);
 }
 
@@ -456,7 +514,7 @@ function bindForms() {
     const role = roleRaw ? cleanText(roleRaw, LIMITS.role) : '';
     if (!name || role === null) { $('live-profile-error').hidden = false; return; }
     const then = state.afterProfile;
-    saveProfile({ name, role });
+    saveProfile({ ...(state.profile || {}), name, role });
     closeProfile();
     if (then) then(state.profile);
   });
@@ -516,6 +574,7 @@ async function start() {
   state.profile = loadProfile();
   renderIdentity();
   bindForms();
+  bindWelcome();
   setupTabs(document.querySelector('.live-tabs'), (tab) => {
     state.activeTab = tab.id;
     if (tab.id === 'live-tab-polls') $('live-dot-polls').hidden = true;
@@ -568,6 +627,7 @@ async function start() {
     renderComposers();
     renderQuestions();
     updateAttendance();
+    maybeWelcome();
   });
   store.onPoster((poster) => {
     if (poster === state.poster) return;

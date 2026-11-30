@@ -59,7 +59,7 @@ export async function createFirebaseStore({ config, sdk, emulator, appName, hear
   const now = () => Date.now() + mirror.offset;
   let uid = null;
   let personal = []; // unsubscribe functions tied to the signed-in person
-  const attendee = { name: '', role: '', active: false };
+  const attendee = { name: '', role: '', country: '', active: false };
   const moderatorListeners = new Set();
 
   D.onValue(ref('webinar'), (snap) => { mirror.webinar = snap.val(); }, () => {});
@@ -278,9 +278,9 @@ export async function createFirebaseStore({ config, sdk, emulator, appName, hear
     }),
     resetRoom: act(async () => {
       if (!mirror.moderator) throw storeError('denied');
-      const [questions, polls, webinar, attendance, stats, chat] = await Promise.all([
+      const [questions, polls, webinar, attendance, stats] = await Promise.all([
         D.get(ref('questions')), D.get(ref('polls')), D.get(ref('webinar')),
-        D.get(ref('attendance')), D.get(ref('stats')), D.get(ref('chat')),
+        D.get(ref('attendance')), D.get(ref('stats')),
       ]);
       const patch = {
         questions: null, qvotes: null, polls: null, pollDrafts: null, pvotes: null,
@@ -296,7 +296,6 @@ export async function createFirebaseStore({ config, sdk, emulator, appName, hear
           polls: polls.val(),
           attendance: attendance.val(),
           stats: stats.val(),
-          chatCount: chat.size,
         };
         patch[`archive/${id}`] = entry;
         patch[`archiveIndex/${id}`] = archiveIndexEntry(id, entry);
@@ -383,7 +382,7 @@ export async function createFirebaseStore({ config, sdk, emulator, appName, hear
         if (!(await D.get(me)).exists()) {
           await D.set(me, {
             joinedAt: NOW, lastSeen: NOW, minutes: 0,
-            country: /^[A-Z]{2}$/.test(country) ? country : '', name: attendee.name, role: attendee.role,
+            country: attendee.country || (/^[A-Z]{2}$/.test(country) ? country : ''), name: attendee.name, role: attendee.role,
           });
         }
         if (stopped) return;
@@ -395,9 +394,15 @@ export async function createFirebaseStore({ config, sdk, emulator, appName, hear
       return () => { stopped = true; attendee.active = false; clearInterval(timer); };
     },
     /** Put the name a viewer gave on their attendance record. */
-    setAttendanceProfile: act(async ({ name, role }) => {
-      Object.assign(attendee, profile({ name, role }));
-      if (attendee.active) await D.update(ref(`attendance/${uid}`), { name: attendee.name, role: attendee.role });
+    /** Name, profession and country a viewer gave; name and profession may be empty. */
+    setAttendanceProfile: act(async ({ name = '', role = '', country = '' } = {}) => {
+      attendee.name = cleanText(name, LIMITS.name) || '';
+      attendee.role = cleanText(role, LIMITS.role) || '';
+      if (/^[A-Z]{2}$/.test(country)) attendee.country = country;
+      if (!attendee.active) return;
+      const patch = { name: attendee.name, role: attendee.role };
+      if (attendee.country) patch.country = attendee.country;
+      await D.update(ref(`attendance/${uid}`), patch);
     }),
     onAttendance: listen(() => 'attendance', (snap) => Object.entries(snap.val() || {}).map(([id, a]) => ({ uid: id, ...a }))),
     onStats: listen(() => 'stats', (snap) => snap.val() || { peak: 0 }),

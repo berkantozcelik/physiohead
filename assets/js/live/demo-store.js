@@ -139,7 +139,7 @@ export function createDemoStore({
   seed = true,
   heartbeatMs = 60000,
 } = {}) {
-  const attendee = { name: '', role: '', active: false };
+  const attendee = { name: '', role: '', country: '', active: false };
   const modKey = `${KEY}-moderator-${uid}`;
   let moderator = storage.getItem(modKey) === '1';
   const listeners = new Set();
@@ -309,7 +309,6 @@ export function createDemoStore({
             polls: room.polls,
             attendance,
             stats: room.stats,
-            chatCount: room.chat.length,
           };
           kept.archive[id] = entry;
           kept.archiveIndex[id] = archiveIndexEntry(id, entry);
@@ -385,7 +384,7 @@ export function createDemoStore({
         if (!room.attendance[uid]) {
           room.attendance[uid] = {
             joinedAt: now(), lastSeen: now(), minutes: 0,
-            country: /^[A-Z]{2}$/.test(country) ? country : '', name: attendee.name, role: attendee.role,
+            country: attendee.country || (/^[A-Z]{2}$/.test(country) ? country : ''), name: attendee.name, role: attendee.role,
           };
         }
       });
@@ -398,12 +397,17 @@ export function createDemoStore({
       }, heartbeatMs);
       return () => { attendee.active = false; clearInterval(timer); };
     },
-    setAttendanceProfile: act(({ name, role }) => {
-      Object.assign(attendee, profile({ name, role }));
+    setAttendanceProfile: act(({ name = '', role = '', country = '' } = {}) => {
+      attendee.name = cleanText(name, LIMITS.name) || '';
+      attendee.role = cleanText(role, LIMITS.role) || '';
+      if (/^[A-Z]{2}$/.test(country)) attendee.country = country;
       if (!attendee.active) return;
       mutate((room) => {
         const me = room.attendance?.[uid];
-        if (me) { me.name = attendee.name; me.role = attendee.role; }
+        if (!me) return;
+        me.name = attendee.name;
+        me.role = attendee.role;
+        if (attendee.country) me.country = attendee.country;
       });
     }),
     onAttendance: view((room) => (moderator

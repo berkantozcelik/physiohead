@@ -148,8 +148,9 @@ watch there.
 2. In Zoom: **More → Live on Custom Live Streaming Service**. Paste the Stream
    URL, the Stream key and the YouTube watch link, then **Go Live**.
 3. Wait until YouTube Studio shows the stream as live (usually under a minute).
-4. On the moderator desk press **Go live**. Every open audience page switches
-   from the countdown to the video.
+4. On the moderator desk paste the YouTube link of the broadcast into the
+   video field (if it is not there yet) and press **Go live**. Go live saves the
+   link for you. Every open audience page switches from the countdown to the video.
 
 The audience sees and hears everything **10–30 seconds after** it happens in
 Zoom. Allow for that when you invite questions.
@@ -199,8 +200,10 @@ If the Q&A side ever fails, the video carries on and the audience sees
   estimated from the browser's time zone, minutes watched, and the name if they
   gave one). Consider mentioning this in the site's terms.
 - **Reports.** Viewers are counted per browser while the webinar is live.
-  Countries are estimates: no IP address or location is looked up, so
-  neighbouring countries in one time zone can be mixed up. Past reports are
+  When a webinar is planned or live, visitors are asked which country they
+  join from (required); name and profession are optional. For anyone who
+  does not answer, the country is estimated from the browser's time zone. No
+  IP address or location is looked up. Chat messages are not kept in reports. Past reports are
   under **Reports → Past webinars** on the moderator desk, where test webinars
   can be deleted.
 - **After changing the security rules** (firebase/database.rules.json), publish

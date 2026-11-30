@@ -1795,3 +1795,77 @@ body.live-speaker {
   text-align: right;
   font-variant-numeric: tabular-nums;
 }
+
+/* ---- live page: welcome window (country, optional name and profession) ----------- */
+.live-welcome {
+  width: min(440px, calc(100vw - 2rem));
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-lg);
+  background: var(--paper);
+  color: var(--ink);
+  box-shadow: var(--shadow-lg);
+}
+
+.live-welcome::backdrop {
+  background: rgba(10, 26, 58, 0.6);
+  -webkit-backdrop-filter: blur(3px);
+  backdrop-filter: blur(3px);
+}
+
+.live-welcome form {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  padding: 1.5rem 1.5rem 1.6rem;
+}
+
+.live-welcome .live-frame-kicker {
+  margin: 0;
+  color: var(--sea);
+}
+
+.live-welcome h2 {
+  margin: 0;
+  font-family: var(--font-title);
+  font-size: 2rem;
+  line-height: 1.15;
+  color: var(--forest);
+}
+
+.live-welcome p {
+  margin: 0 0 0.5rem;
+  font-size: 0.92rem;
+  color: var(--ink-muted);
+}
+
+.live-welcome label {
+  margin-top: 0.45rem;
+  font-family: var(--font-sans);
+  font-size: 0.82rem;
+  font-weight: 600;
+}
+
+.live-welcome input,
+.live-welcome select {
+  width: 100%;
+  padding: 0.6rem 0.8rem;
+  border: 1px solid var(--line-hover);
+  border-radius: var(--radius-sm);
+  background: var(--paper);
+  color: var(--ink);
+  font-family: var(--font-body);
+  font-size: 1rem;
+}
+
+.live-welcome input:focus,
+.live-welcome select:focus {
+  outline: none;
+  border-color: var(--sea);
+  box-shadow: 0 0 0 3px rgba(13, 148, 136, 0.14);
+}
+
+.live-welcome .button {
+  justify-content: center;
+  margin-top: 1rem;
+}
