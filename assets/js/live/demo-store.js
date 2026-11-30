@@ -8,6 +8,7 @@
  */
 import {
   LIMITS, SLOW_MODES, cleanText, cleanPoll, chatWaitSeconds, questionWaitSeconds, storeError,
+  isPosterDataUrl, archiveIndexEntry,
 } from './logic.js';
 
 const KEY = 'physiohead-live-demo';
@@ -23,7 +24,13 @@ const emptyRoom = () => ({
   pvotes: {},
   chat: [],
   chatLast: {},
+  attendance: {},
+  stats: { peak: 0 },
+  poster: null,
 });
+
+/** Past webinars survive a reset of the room. */
+const keepArchive = (room) => ({ archive: room.archive || {}, archiveIndex: room.archiveIndex || {} });
 
 function ensureWebinar(room) {
   if (!room.webinar) {
@@ -130,7 +137,9 @@ export function createDemoStore({
   uid = defaultUid(),
   now = Date.now,
   seed = true,
+  heartbeatMs = 60000,
 } = {}) {
+  const attendee = { name: '', role: '', active: false };
   const modKey = `${KEY}-moderator-${uid}`;
   let moderator = storage.getItem(modKey) === '1';
   const listeners = new Set();
@@ -290,8 +299,23 @@ export function createDemoStore({
     }),
     resetRoom: modOnly(() => {
       mutate((room) => {
+        const kept = keepArchive(room);
+        const attendance = room.attendance || {};
+        if (Object.keys(room.questions).length || Object.keys(room.polls).length || Object.keys(attendance).length) {
+          const id = String(now());
+          const entry = {
+            webinar: room.webinar,
+            questions: room.questions,
+            polls: room.polls,
+            attendance,
+            stats: room.stats,
+            chatCount: room.chat.length,
+          };
+          kept.archive[id] = entry;
+          kept.archiveIndex[id] = archiveIndexEntry(id, entry);
+        }
         // Nothing is advertised until a moderator sets up the next webinar.
-        Object.assign(room, emptyRoom());
+        Object.assign(room, emptyRoom(), kept);
       });
     }),
 
@@ -346,5 +370,65 @@ export function createDemoStore({
 
     // Preview mode has no real audience; show a plausible figure.
     onPresenceCount: (cb) => { cb(moderator ? 1 : 0); return () => {}; },
+
+    // ---- poster ------------------------------------------------------------
+    onPoster: view((room) => room.poster || null),
+    setPoster: modOnly((dataUrl) => {
+      if (dataUrl !== null && !isPosterDataUrl(dataUrl)) throw storeError('invalid');
+      mutate((room) => { room.poster = dataUrl; });
+    }),
+
+    // ---- attendance ----------------------------------------------------------
+    startAttendance: ({ country = '' } = {}) => {
+      mutate((room) => {
+        room.attendance = room.attendance || {};
+        if (!room.attendance[uid]) {
+          room.attendance[uid] = {
+            joinedAt: now(), lastSeen: now(), minutes: 0,
+            country: /^[A-Z]{2}$/.test(country) ? country : '', name: attendee.name, role: attendee.role,
+          };
+        }
+      });
+      attendee.active = true;
+      const timer = setInterval(() => {
+        mutate((room) => {
+          const me = room.attendance?.[uid];
+          if (me) { me.minutes += 1; me.lastSeen = now(); }
+        });
+      }, heartbeatMs);
+      return () => { attendee.active = false; clearInterval(timer); };
+    },
+    setAttendanceProfile: act(({ name, role }) => {
+      Object.assign(attendee, profile({ name, role }));
+      if (!attendee.active) return;
+      mutate((room) => {
+        const me = room.attendance?.[uid];
+        if (me) { me.name = attendee.name; me.role = attendee.role; }
+      });
+    }),
+    onAttendance: view((room) => (moderator
+      ? Object.entries(room.attendance || {}).map(([id, a]) => ({ uid: id, ...a }))
+      : [])),
+    onStats: view((room) => (moderator ? room.stats || { peak: 0 } : { peak: 0 })),
+    recordPeak: act((count) => {
+      if (!moderator || !Number.isInteger(count)) return;
+      mutate((room) => {
+        if (count > (room.stats?.peak || 0)) room.stats = { peak: count, peakAt: now() };
+      });
+    }),
+
+    // ---- past webinars ---------------------------------------------------------
+    onArchiveIndex: view((room) => (moderator
+      ? Object.entries(room.archiveIndex || {}).map(([id, e]) => ({ id, ...e }))
+        .sort((x, y) => (y.archivedAt || 0) - (x.archivedAt || 0))
+      : [])),
+    getArchive: modOnly((id) => load().archive?.[id] || null),
+    deleteArchive: modOnly((id) => {
+      mutate((room) => {
+        if (room.archive) delete room.archive[id];
+        if (room.archiveIndex) delete room.archiveIndex[id];
+      });
+    }),
+    indexOldArchives: () => Promise.resolve(),
   };
 }

@@ -5,7 +5,7 @@
  * checks in this file only exist to give people a clear message first.
  */
 import {
-  LIMITS, SLOW_MODES, cleanText, cleanPoll, chatWaitSeconds, questionWaitSeconds, storeError,
+  LIMITS, SLOW_MODES, cleanText, cleanPoll, chatWaitSeconds, questionWaitSeconds, storeError, isPosterDataUrl, archiveIndexEntry,
 } from './logic.js';
 
 export const FIREBASE_SDK_VERSION = '13.3.0';
@@ -21,6 +21,7 @@ async function loadSdk() {
 }
 
 const STATUSES = ['scheduled', 'live', 'ended'];
+
 const toList = (obj) => Object.entries(obj || {}).map(([id, v]) => ({ id, ...v }));
 
 /** Translate anything Firebase throws into one of our five error codes. */
@@ -38,8 +39,9 @@ function translate(error) {
  * @param {object} [options.sdk]     { app, auth, database } modules (tests pass the npm ones)
  * @param {object} [options.emulator] { databaseHost, databasePort, authUrl } for local tests
  * @param {string} [options.appName] distinct name when several stores share a page (tests)
+ * @param {number} [options.heartbeatMs] how often a viewer's watch time is counted (tests shorten it)
  */
-export async function createFirebaseStore({ config, sdk, emulator, appName } = {}) {
+export async function createFirebaseStore({ config, sdk, emulator, appName, heartbeatMs = 60000 } = {}) {
   const { app: A, auth: U, database: D } = sdk || await loadSdk();
   const app = A.initializeApp(config, appName || 'physiohead-live');
   const auth = U.getAuth(app);
@@ -57,6 +59,7 @@ export async function createFirebaseStore({ config, sdk, emulator, appName } = {
   const now = () => Date.now() + mirror.offset;
   let uid = null;
   let personal = []; // unsubscribe functions tied to the signed-in person
+  const attendee = { name: '', role: '', active: false };
   const moderatorListeners = new Set();
 
   D.onValue(ref('webinar'), (snap) => { mirror.webinar = snap.val(); }, () => {});
@@ -275,16 +278,28 @@ export async function createFirebaseStore({ config, sdk, emulator, appName } = {
     }),
     resetRoom: act(async () => {
       if (!mirror.moderator) throw storeError('denied');
-      const [questions, polls, webinar] = await Promise.all([
+      const [questions, polls, webinar, attendance, stats, chat] = await Promise.all([
         D.get(ref('questions')), D.get(ref('polls')), D.get(ref('webinar')),
+        D.get(ref('attendance')), D.get(ref('stats')), D.get(ref('chat')),
       ]);
       const patch = {
         questions: null, qvotes: null, polls: null, pollDrafts: null, pvotes: null,
         chat: null, chatLast: null, pending: null, pendingLast: null,
+        attendance: null, stats: null, poster: null,
         webinar: null, // nothing is advertised until the next webinar is set up
       };
-      if (questions.exists() || polls.exists()) {
-        patch[`archive/${Date.now()}`] = { webinar: webinar.val(), questions: questions.val(), polls: polls.val() };
+      if (questions.exists() || polls.exists() || attendance.exists()) {
+        const id = String(Date.now());
+        const entry = {
+          webinar: webinar.val(),
+          questions: questions.val(),
+          polls: polls.val(),
+          attendance: attendance.val(),
+          stats: stats.val(),
+          chatCount: chat.size,
+        };
+        patch[`archive/${id}`] = entry;
+        patch[`archiveIndex/${id}`] = archiveIndexEntry(id, entry);
       }
       await D.update(ref(), patch);
     }),
@@ -343,6 +358,77 @@ export async function createFirebaseStore({ config, sdk, emulator, appName } = {
     deletePoll: act((pid) => D.update(ref(), { [`polls/${pid}`]: null, [`pollDrafts/${pid}`]: null })),
 
     onPresenceCount: listen(() => 'presence', (snap) => Object.keys(snap.val() || {}).length),
+
+    // ---- poster: the picture behind the countdown --------------------------
+    onPoster: listen('poster', (snap) => snap.val() || null),
+    setPoster: act(async (dataUrl) => {
+      if (!mirror.moderator) throw storeError('denied');
+      if (dataUrl === null) { await D.remove(ref('poster')); return; }
+      if (!isPosterDataUrl(dataUrl)) throw storeError('invalid');
+      await D.set(ref('poster'), dataUrl);
+    }),
+
+    // ---- attendance: who watched, for the report after the webinar ---------
+    /**
+     * Count this viewer while the webinar is live: one record per browser with
+     * the country (from the time zone) and one more minute every heartbeat.
+     * Returns a function that stops counting.
+     */
+    startAttendance: ({ country = '' } = {}) => {
+      let timer = null;
+      let stopped = false;
+      readyPromise.then(async () => {
+        if (stopped) return;
+        const me = ref(`attendance/${uid}`);
+        if (!(await D.get(me)).exists()) {
+          await D.set(me, {
+            joinedAt: NOW, lastSeen: NOW, minutes: 0,
+            country: /^[A-Z]{2}$/.test(country) ? country : '', name: attendee.name, role: attendee.role,
+          });
+        }
+        if (stopped) return;
+        attendee.active = true;
+        timer = setInterval(() => {
+          D.update(me, { minutes: D.increment(1), lastSeen: NOW }).catch(() => {});
+        }, heartbeatMs);
+      }).catch(() => {});
+      return () => { stopped = true; attendee.active = false; clearInterval(timer); };
+    },
+    /** Put the name a viewer gave on their attendance record. */
+    setAttendanceProfile: act(async ({ name, role }) => {
+      Object.assign(attendee, profile({ name, role }));
+      if (attendee.active) await D.update(ref(`attendance/${uid}`), { name: attendee.name, role: attendee.role });
+    }),
+    onAttendance: listen(() => 'attendance', (snap) => Object.entries(snap.val() || {}).map(([id, a]) => ({ uid: id, ...a }))),
+    onStats: listen(() => 'stats', (snap) => snap.val() || { peak: 0 }),
+    /** Remember the highest number of people connected at once. */
+    recordPeak: act(async (count) => {
+      if (!mirror.moderator || !Number.isInteger(count)) return;
+      await D.runTransaction(ref('stats'), (current) => {
+        const peak = current?.peak || 0;
+        return count > peak ? { peak: count, peakAt: Date.now() } : undefined;
+      });
+    }),
+
+    // ---- past webinars --------------------------------------------------------
+    onArchiveIndex: listen(() => 'archiveIndex', (snap) => Object.entries(snap.val() || {})
+      .map(([id, entry]) => ({ id, ...entry }))
+      .sort((x, y) => (y.archivedAt || 0) - (x.archivedAt || 0))),
+    getArchive: act(async (id) => (await D.get(ref(`archive/${id}`))).val()),
+    deleteArchive: act(async (id) => {
+      if (!mirror.moderator) throw storeError('denied');
+      await D.update(ref(), { [`archive/${id}`]: null, [`archiveIndex/${id}`]: null });
+    }),
+    /** Webinars archived before the list existed get a list entry (runs once). */
+    indexOldArchives: act(async () => {
+      if (!mirror.moderator || (await D.get(ref('archiveIndex'))).exists()) return;
+      const archive = (await D.get(ref('archive'))).val() || {};
+      const patch = {};
+      Object.entries(archive).forEach(([id, entry]) => {
+        patch[`archiveIndex/${id}`] = archiveIndexEntry(id, entry);
+      });
+      if (Object.keys(patch).length) await D.update(ref(), patch);
+    }),
 
     /** Tests only: release the connection. */
     close: () => A.deleteApp(app),

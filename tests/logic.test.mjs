@@ -64,3 +64,49 @@ test('displayName joins name and role', () => {
   assert.equal(displayName('Dr. A', 'Physiotherapist'), 'Dr. A · Physiotherapist');
   assert.equal(displayName('Dr. A', ''), 'Dr. A');
 });
+
+import { countryFromTimeZone, summarizeAttendance, attendanceCsv, isPosterDataUrl } from '../assets/js/live/logic.js';
+import { TIME_ZONE_COUNTRIES } from '../assets/js/live/tz-countries.js';
+
+test('countryFromTimeZone maps current and older zone names', () => {
+  assert.equal(countryFromTimeZone('Europe/Istanbul', TIME_ZONE_COUNTRIES), 'TR');
+  assert.equal(countryFromTimeZone('Asia/Calcutta', TIME_ZONE_COUNTRIES), 'IN');
+  assert.equal(countryFromTimeZone('Europe/Kiev', TIME_ZONE_COUNTRIES), 'UA');
+  assert.equal(countryFromTimeZone('Mars/Olympus', TIME_ZONE_COUNTRIES), '');
+  assert.equal(countryFromTimeZone(undefined, TIME_ZONE_COUNTRIES), '');
+});
+
+test('summarizeAttendance counts viewers, countries, minutes and named people', () => {
+  const list = [
+    { uid: 'a', country: 'TR', minutes: 50, name: 'Dr. Ayşe', role: 'Physio', joinedAt: 3 },
+    { uid: 'b', country: 'TR', minutes: 10, name: '', role: '', joinedAt: 1 },
+    { uid: 'c', country: 'IT', minutes: 30, name: 'Marco', role: '', joinedAt: 2 },
+    { uid: 'd', country: '', minutes: 0, name: '', role: '', joinedAt: 4 },
+  ];
+  const s = summarizeAttendance(list);
+  assert.equal(s.viewers, 4);
+  assert.equal(s.totalMinutes, 90);
+  assert.equal(s.avgMinutes, 23);
+  assert.deepEqual(s.countries, [{ code: 'TR', count: 2 }, { code: 'IT', count: 1 }, { code: '', count: 1 }]);
+  assert.deepEqual(s.participants.map((p) => p.name), ['Dr. Ayşe', 'Marco']);
+  assert.deepEqual(summarizeAttendance([]), { viewers: 0, totalMinutes: 0, avgMinutes: 0, countries: [], participants: [] });
+});
+
+test('attendanceCsv quotes every field and neutralises spreadsheet formulas', () => {
+  const csv = attendanceCsv([
+    { name: 'Dr. "Ali", MD', role: 'Neuro', country: 'TR', minutes: 12, joinedAt: Date.UTC(2026, 10, 30, 18, 5) },
+    { name: '=HYPERLINK("x")', role: '', country: '', minutes: 0, joinedAt: 0 },
+  ], (code) => (code === 'TR' ? 'Türkiye' : code));
+  const lines = csv.trim().split('\r\n');
+  assert.equal(lines[0], '"Name","Profession","Country","Minutes watched","Joined (UTC)"');
+  assert.equal(lines[1], '"Dr. ""Ali"", MD","Neuro","Türkiye","12","2026-11-30 18:05"');
+  assert.equal(lines[2], '"\'=HYPERLINK(""x"")","","","0",""');
+});
+
+test('isPosterDataUrl accepts small images only', () => {
+  assert.equal(isPosterDataUrl('data:image/jpeg;base64,AAAA'), true);
+  assert.equal(isPosterDataUrl('data:image/webp;base64,AAAA'), true);
+  assert.equal(isPosterDataUrl('data:image/svg+xml;base64,AAAA'), false);
+  assert.equal(isPosterDataUrl('https://example.com/a.jpg'), false);
+  assert.equal(isPosterDataUrl(`data:image/jpeg;base64,${'A'.repeat(700000)}`), false);
+});

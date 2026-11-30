@@ -122,3 +122,71 @@ export function storeError(code, extra = {}) {
   Object.assign(error, extra);
   return error;
 }
+
+// ---- attendance reports ---------------------------------------------------
+
+/** Largest poster image kept in the database, as a data: address (about 450 KB of picture). */
+export const POSTER_MAX_CHARS = 600000;
+
+/** Country code for a browser time zone such as "Europe/Istanbul", or ''. */
+export function countryFromTimeZone(timeZone, table) {
+  return (typeof timeZone === 'string' && table[timeZone]) || '';
+}
+
+/**
+ * Summary of who watched: unique viewers, minutes watched, countries (most
+ * first) and the people who gave their name.
+ */
+export function summarizeAttendance(list) {
+  const viewers = list.length;
+  const totalMinutes = list.reduce((sum, a) => sum + (Number(a.minutes) || 0), 0);
+  const byCountry = new Map();
+  list.forEach((a) => byCountry.set(a.country || '', (byCountry.get(a.country || '') || 0) + 1));
+  const countries = [...byCountry.entries()]
+    .map(([code, count]) => ({ code, count }))
+    // Unknown country last, otherwise most viewers first.
+    .sort((x, y) => (x.code === '') - (y.code === '') || y.count - x.count || x.code.localeCompare(y.code));
+  const participants = list
+    .filter((a) => a.name)
+    .sort((x, y) => x.name.localeCompare(y.name));
+  return {
+    viewers,
+    totalMinutes,
+    avgMinutes: viewers ? Math.round(totalMinutes / viewers) : 0,
+    countries,
+    participants,
+  };
+}
+
+/** Spreadsheet (CSV) of named participants. countryName turns "TR" into a name. */
+export function attendanceCsv(list, countryName = (code) => code) {
+  const cell = (value) => {
+    let text = String(value ?? '');
+    // A leading = + - @ would run as a formula in Excel; prefix it so it stays text.
+    if (/^[=+\-@]/.test(text)) text = `'${text}`;
+    return `"${text.replace(/"/g, '""')}"`;
+  };
+  const when = (ms) => (ms ? new Date(ms).toISOString().slice(0, 16).replace('T', ' ') : '');
+  const rows = [['Name', 'Profession', 'Country', 'Minutes watched', 'Joined (UTC)']];
+  list.forEach((a) => rows.push([a.name, a.role, a.country ? countryName(a.country) : '', Number(a.minutes) || 0, when(a.joinedAt)]));
+  return `${rows.map((r) => r.map(cell).join(',')).join('\r\n')}\r\n`;
+}
+
+/** A poster must be a small JPEG, PNG or WebP picture stored as a data: address. */
+export function isPosterDataUrl(value) {
+  return typeof value === 'string'
+    && value.length <= POSTER_MAX_CHARS
+    && /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(value);
+}
+
+/** The short line kept for each past webinar in the list. */
+export function archiveIndexEntry(id, entry) {
+  return {
+    title: entry.webinar?.title || 'Untitled webinar',
+    startsAt: entry.webinar?.startsAt || 0,
+    archivedAt: Number(id) || 0,
+    viewers: Object.keys(entry.attendance || {}).length,
+    peak: entry.stats?.peak || 0,
+    questions: Object.keys(entry.questions || {}).length,
+  };
+}

@@ -233,3 +233,40 @@ test('one message or question per write: a batch cannot slip past the rate limit
   await assertSucceeds(sendChat(alice, 'alice', 'ok'));
   await assertSucceeds(anon.ref('chat').orderByChild('createdAt').limitToLast(100).get());
 });
+
+test('attendance: own record only, one minute per heartbeat, moderators read', async () => {
+  const fresh = { joinedAt: TS, lastSeen: TS, minutes: 0, country: 'TR', name: '', role: '' };
+  await assertSucceeds(alice.ref('attendance/alice').set(fresh));
+  await assertFails(bob.ref('attendance/alice').set(fresh), 'someone else\'s record');
+  await assertFails(bob.ref('attendance/bob').set({ ...fresh, minutes: 30 }), 'cannot start with minutes');
+  await assertFails(bob.ref('attendance/bob').set({ ...fresh, country: 'Turkey' }), 'country must be a code');
+  await assertFails(bob.ref('attendance/bob').set({ ...fresh, extra: 1 }), 'no extra fields');
+  await assertFails(alice.ref('attendance').get(), 'audience cannot read attendance');
+  await assertSucceeds(alice.ref('attendance/alice').get());
+  await assertFails(bob.ref('attendance/alice').get(), 'nor someone else\'s record');
+  await assertSucceeds(mod.ref('attendance').get());
+
+  // Heartbeat too soon after joining: refused.
+  await assertFails(alice.ref('attendance/alice').update({ minutes: INC, lastSeen: TS }), 'second minute too soon');
+  // A minute later: one more minute is fine, two are not.
+  await seed({ 'attendance/alice/lastSeen': Date.now() - 60000 });
+  await assertFails(alice.ref('attendance/alice').update({ minutes: 2, lastSeen: TS }), 'jumping two minutes');
+  await assertSucceeds(alice.ref('attendance/alice').update({ minutes: INC, lastSeen: TS }));
+  await assertFails(alice.ref('attendance/alice').update({ minutes: INC, lastSeen: TS }), 'again right away');
+  await assertSucceeds(alice.ref('attendance/alice').update({ name: 'Dr. Alice', role: 'Physio' }));
+  await assertFails(alice.ref('attendance/alice/joinedAt').set(5), 'join time is fixed');
+});
+
+test('poster, stats and archive list are moderator territory', async () => {
+  const img = `data:image/jpeg;base64,${'A'.repeat(100)}`;
+  await assertSucceeds(anon.ref('poster').get());
+  await assertFails(alice.ref('poster').set(img));
+  await assertSucceeds(mod.ref('poster').set(img));
+  await assertFails(mod.ref('poster').set('https://example.com/a.jpg'), 'only image data');
+  await assertFails(mod.ref('poster').set(`data:image/jpeg;base64,${'A'.repeat(600001)}`), 'too large');
+  await assertFails(alice.ref('stats/peak').set(900));
+  await assertSucceeds(mod.ref('stats').set({ peak: 12, peakAt: 5 }));
+  await assertFails(alice.ref('archiveIndex').get());
+  await assertFails(alice.ref('archiveIndex/x').set({ title: 'x' }));
+  await assertSucceeds(mod.ref('archiveIndex/x').set({ title: 'x' }));
+});

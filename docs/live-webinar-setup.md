@@ -135,7 +135,9 @@ paid video relay, and the page was built so that swap is a small change.
    the YouTube watch link, and click **Save details**. The audience page now shows
    a countdown, and the Activities page shows a "Next webinar" card.
 5. Prepare polls under **Polls → New poll**. They stay hidden as drafts.
-6. Send speakers the speaker view link: `live-speaker.html`.
+6. Optional: under **Waiting-screen picture**, choose the webinar poster. It is
+   shown behind the countdown. Without one, the YouTube thumbnail is used.
+7. Send speakers the speaker view link: `live-speaker.html`.
 
 Remember that "unlisted" is not private: anyone who has the YouTube link can
 watch there.
@@ -176,7 +178,9 @@ If the Q&A side ever fails, the video carries on and the audience sees
    same YouTube video) and Q&A, polls and chat become read-only.
 3. To add the recording to the webinar library, copy the card in
    `activities.html` as its comment explains, using the same video ID.
-4. When the replay no longer needs to be on the live page, press **Reset for
+4. Open **Reports → Report for this webinar** to see viewers, countries and
+   watch time, and download the spreadsheet if you need it.
+5. When the replay no longer needs to be on the live page, press **Reset for
    next webinar**. Questions and polls are moved to an archive in Firebase
    (`archive` in the database); chat is deleted; the webinar details are cleared
    and the live page shows "No live webinar is planned" until you set up the next one.
@@ -191,7 +195,16 @@ If the Q&A side ever fails, the video carries on and the audience sees
   really means one per browser. Someone determined could vote again from a
   private window. Use upvotes and polls as a guide, not as a formal vote.
 - **Personal data.** Names, professions, questions and chat messages are stored
-  in your Firebase project. Consider mentioning this in the site's terms.
+  in your Firebase project, and so is an attendance record per viewer (country
+  estimated from the browser's time zone, minutes watched, and the name if they
+  gave one). Consider mentioning this in the site's terms.
+- **Reports.** Viewers are counted per browser while the webinar is live.
+  Countries are estimates: no IP address or location is looked up, so
+  neighbouring countries in one time zone can be mixed up. Past reports are
+  under **Reports → Past webinars** on the moderator desk, where test webinars
+  can be deleted.
+- **After changing the security rules** (firebase/database.rules.json), publish
+  them again in Firebase → Realtime Database → Rules, as in step A4.
 - **Costs.** YouTube: free. Zoom: your existing paid plan. Firebase: pay as you
   go, expected to stay within or near the free allowance for text; watch the
   budget alert after the first webinar to see your real figure.

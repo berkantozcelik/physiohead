@@ -201,6 +201,58 @@
     "archive": {
       ".read": "auth != null && root.child('moderators').child(auth.uid).val() === true",
       ".write": "auth != null && root.child('moderators').child(auth.uid).val() === true"
+    },
+    "archiveIndex": {
+      ".read": "auth != null && root.child('moderators').child(auth.uid).val() === true",
+      ".write": "auth != null && root.child('moderators').child(auth.uid).val() === true"
+    },
+    "attendance": {
+      ".read": "auth != null && root.child('moderators').child(auth.uid).val() === true",
+      ".write": "auth != null && root.child('moderators').child(auth.uid).val() === true",
+      "$uid": {
+        ".read": "auth != null && auth.uid === $uid",
+        ".write": "auth != null && auth.uid === $uid",
+        ".validate": "newData.hasChildren(['joinedAt', 'lastSeen', 'minutes', 'country', 'name', 'role'])",
+        "joinedAt": {
+          ".validate": "(!data.exists() && newData.val() === now) || newData.val() === data.val()"
+        },
+        "lastSeen": {
+          ".validate": "newData.val() === now"
+        },
+        "minutes": {
+          ".validate": "newData.isNumber() && ((!data.exists() && newData.val() === 0) || newData.val() === data.val() || (newData.val() === data.val() + 1 && now - data.parent().child('lastSeen').val() >= 50000))"
+        },
+        "country": {
+          ".validate": "newData.isString() && (newData.val() === '' || newData.val().matches(/^[A-Z][A-Z]$/))"
+        },
+        "name": {
+          ".validate": "newData.isString() && newData.val().length <= 60"
+        },
+        "role": {
+          ".validate": "newData.isString() && newData.val().length <= 60"
+        },
+        "$other": {
+          ".validate": false
+        }
+      }
+    },
+    "stats": {
+      ".read": "auth != null && root.child('moderators').child(auth.uid).val() === true",
+      ".write": "auth != null && root.child('moderators').child(auth.uid).val() === true",
+      "peak": {
+        ".validate": "newData.isNumber()"
+      },
+      "peakAt": {
+        ".validate": "newData.isNumber()"
+      },
+      "$other": {
+        ".validate": false
+      }
+    },
+    "poster": {
+      ".read": true,
+      ".write": "auth != null && root.child('moderators').child(auth.uid).val() === true",
+      ".validate": "newData.isString() && newData.val().length <= 600000 && newData.val().matches(/^data:image[/](jpeg|png|webp);base64,/)"
     }
   }
 }

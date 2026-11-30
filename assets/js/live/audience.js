@@ -6,8 +6,9 @@ import { createStore, isDemoMode } from './store.js';
 import { firebaseConfig } from './config.js';
 import { mountPlayer } from './player.js';
 import {
-  LIMITS, cleanText, sortQuestions, pollPercentages, countdownParts, displayName,
+  LIMITS, cleanText, sortQuestions, pollPercentages, countdownParts, displayName, countryFromTimeZone,
 } from './logic.js';
+import { TIME_ZONE_COUNTRIES } from './tz-countries.js';
 import {
   el, clear, formatTime, formatDateTime, errorMessage, setupTabs,
 } from './dom.js';
@@ -57,6 +58,8 @@ const state = {
   pollsDrawn: '',
   playerKey: '',
   player: null,
+  poster: null,
+  stopAttendance: null,
 };
 
 // ---- profile ------------------------------------------------------------
@@ -73,6 +76,28 @@ function saveProfile(profile) {
   state.profile = profile;
   try { localStorage.setItem(PROFILE_KEY, JSON.stringify(profile)); } catch { /* fine */ }
   renderIdentity();
+  state.store?.setAttendanceProfile(profile).catch(() => {});
+}
+
+/**
+ * Count this visitor in the webinar report while the broadcast is live. The
+ * country is estimated from the browser's time zone: no IP address or
+ * location is looked up.
+ */
+function updateAttendance() {
+  const live = state.webinar?.status === 'live' && state.uid && !state.readOnly;
+  if (live && !state.stopAttendance) {
+    let timeZone = '';
+    try { timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone; } catch { /* unknown */ }
+    // Mark as started first: starting can trigger an update that calls this again.
+    let stop = () => {};
+    state.stopAttendance = () => stop();
+    stop = state.store.startAttendance({ country: countryFromTimeZone(timeZone, TIME_ZONE_COUNTRIES) });
+    if (state.profile) state.store.setAttendanceProfile(state.profile).catch(() => {});
+  } else if (!live && state.stopAttendance) {
+    state.stopAttendance();
+    state.stopAttendance = null;
+  }
 }
 
 function renderIdentity() {
@@ -123,10 +148,11 @@ function frameMessage(kicker, text, extra) {
 }
 
 /**
- * The webinar's picture, shown behind the countdown. It is the thumbnail of the
- * YouTube stream, so it is chosen in YouTube Studio (Customization / Thumbnail).
+ * The webinar's picture, shown behind the countdown: the poster uploaded on the
+ * moderator desk, or else the thumbnail of the YouTube stream.
  */
 function posterFor(webinar) {
+  if (state.poster) return el('img', { class: 'live-frame-poster', alt: '', src: state.poster });
   if (!webinar.videoId) return null;
   const id = encodeURIComponent(webinar.videoId);
   const img = el('img', { class: 'live-frame-poster', alt: '', referrerPolicy: 'no-referrer' });
@@ -541,6 +567,13 @@ async function start() {
     renderStage();
     renderComposers();
     renderQuestions();
+    updateAttendance();
+  });
+  store.onPoster((poster) => {
+    if (poster === state.poster) return;
+    state.poster = poster;
+    // Redraw the waiting screen with the new picture (the video is left alone).
+    if (state.webinar?.status === 'scheduled') { state.playerKey = ''; renderStage(); }
   });
   store.onQuestions((list) => { state.questions = list; drawQuestions(); });
   store.onPolls((list) => { state.polls = list; drawPolls(); });
@@ -554,6 +587,7 @@ async function start() {
   try {
     const { uid } = await store.ready();
     state.uid = uid;
+    updateAttendance();
   } catch (error) {
     console.error('PhysioHead Live: could not sign in to the live room', error);
     state.readOnly = true;

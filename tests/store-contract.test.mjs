@@ -154,6 +154,53 @@ export function runContract(name, makeRoom) {
     } finally { await room.close(); }
   });
 
+  test(`${name}: poster, attendance, peak and past webinars`, async () => {
+    const room = await makeRoom();
+    const { a, b, mod } = room;
+    try {
+      const posterA = watch((cb) => a.onPoster(cb));
+      const img = `data:image/jpeg;base64,${'A'.repeat(400)}`;
+      await rejectsWith(a.setPoster(img), 'denied');
+      await rejectsWith(mod.setPoster('https://example.com/poster.jpg'), 'invalid');
+      await mod.setPoster(img);
+      await until(() => posterA.value === img, 'poster visible to the audience');
+      await mod.setPoster(null);
+      await until(() => posterA.value === null, 'poster removed');
+
+      const att = watch((cb) => mod.onAttendance(cb));
+      const stopA = a.startAttendance({ country: 'TR' });
+      const stopB = b.startAttendance({ country: 'not a code' });
+      await until(() => att.value?.length === 2, 'two attendees recorded');
+      assert.deepEqual(att.value.map((x) => x.country).sort(), ['', 'TR']);
+      await a.setAttendanceProfile({ name: 'Dr. Test', role: 'Physiotherapist' });
+      await until(() => att.value.find((x) => x.country === 'TR')?.name === 'Dr. Test', 'name on the record');
+      const audienceView = watch((cb) => a.onAttendance(cb));
+      await sleep(100);
+      assert.equal((audienceView.value || []).length, 0, 'the audience cannot read attendance');
+
+      await mod.recordPeak(5);
+      await mod.recordPeak(3);
+      const stats = watch((cb) => mod.onStats(cb));
+      await until(() => stats.value?.peak === 5, 'highest count kept');
+
+      await mod.saveWebinar({ title: 'Report test', startsAt: 1800000000000 });
+      stopA();
+      stopB();
+      await mod.resetRoom();
+      const index = watch((cb) => mod.onArchiveIndex(cb));
+      await until(() => index.value?.length === 1, 'webinar archived');
+      assert.equal(index.value[0].title, 'Report test');
+      assert.equal(index.value[0].viewers, 2);
+      assert.equal(index.value[0].peak, 5);
+      const full = await mod.getArchive(index.value[0].id);
+      assert.equal(Object.keys(full.attendance).length, 2);
+      await until(() => att.value.length === 0, 'attendance cleared for the next webinar');
+      await rejectsWith(a.deleteArchive(index.value[0].id), 'denied');
+      await mod.deleteArchive(index.value[0].id);
+      await until(() => index.value.length === 0, 'archive deleted');
+    } finally { await room.close(); }
+  });
+
   test(`${name}: moderator-only actions are denied to the audience`, async () => {
     const room = await makeRoom();
     const { a } = room;
@@ -214,7 +261,7 @@ function memoryRoom() {
   };
   let clock = 1700000000000;
   const now = () => clock;
-  const make = (uid) => createDemoStore({ storage, channel: makeChannel(), uid, now, seed: false });
+  const make = (uid, heartbeatMs) => createDemoStore({ storage, channel: makeChannel(), uid, now, seed: false, heartbeatMs });
   return { make, advance: async (ms) => { clock += ms; } };
 }
 
@@ -252,4 +299,17 @@ test('demo store: seeds a sample room when empty', async () => {
   assert.equal(webinar.status, 'live');
   assert.equal(webinar.videoId, 'Ej7bw_v5IxI');
   assert.equal(questions.length, 4);
+});
+
+test('demo store: each heartbeat adds a watched minute', async () => {
+  const { make } = memoryRoom();
+  const viewer = make('viewer', 20);
+  const mod = make('mod');
+  await mod.signIn('m@x.org', 'demo');
+  const stop = viewer.startAttendance({ country: 'IT' });
+  await sleep(75);
+  stop();
+  let list;
+  mod.onAttendance((v) => { list = v; });
+  assert.ok(list[0].minutes >= 2, `minutes was ${list[0].minutes}`);
 });

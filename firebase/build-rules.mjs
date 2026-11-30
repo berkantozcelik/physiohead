@@ -186,8 +186,49 @@ const rules = {
     $uid: { '.write': SELF, '.validate': 'newData.val() === true' },
   },
 
-  // Past webinars' questions and polls, kept when the room is reset.
+  // Past webinars, kept when the room is reset, and their short list.
   archive: { '.read': MOD, '.write': MOD },
+  archiveIndex: { '.read': MOD, '.write': MOD },
+
+  // Who watched, for the report: each viewer writes only their own record,
+  // adds at most one minute per heartbeat, and only moderators can read it.
+  attendance: {
+    '.read': MOD,
+    '.write': MOD,
+    $uid: {
+      '.read': SELF,
+      '.write': SELF,
+      '.validate': "newData.hasChildren(['joinedAt', 'lastSeen', 'minutes', 'country', 'name', 'role'])",
+      joinedAt: { '.validate': '(!data.exists() && newData.val() === now) || newData.val() === data.val()' },
+      lastSeen: { '.validate': 'newData.val() === now' },
+      minutes: {
+        '.validate': [
+          'newData.isNumber()',
+          "((!data.exists() && newData.val() === 0) || newData.val() === data.val() || (newData.val() === data.val() + 1 && now - data.parent().child('lastSeen').val() >= 50000))",
+        ].join(' && '),
+      },
+      country: { '.validate': "newData.isString() && (newData.val() === '' || newData.val().matches(/^[A-Z][A-Z]$/))" },
+      name: { '.validate': optionalText(60) },
+      role: { '.validate': optionalText(60) },
+      $other: NO,
+    },
+  },
+
+  // Highest number of people connected at once (written by the moderator desk).
+  stats: {
+    '.read': MOD,
+    '.write': MOD,
+    peak: { '.validate': 'newData.isNumber()' },
+    peakAt: { '.validate': 'newData.isNumber()' },
+    $other: NO,
+  },
+
+  // The picture behind the countdown: a small image stored as a data: address.
+  poster: {
+    '.read': true,
+    '.write': MOD,
+    '.validate': "newData.isString() && newData.val().length <= 600000 && newData.val().matches(/^data:image[/](jpeg|png|webp);base64,/)",
+  },
 };
 
 writeFileSync(new URL('./database.rules.json', import.meta.url), `${JSON.stringify({ rules }, null, 2)}\n`);

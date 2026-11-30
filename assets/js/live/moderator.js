@@ -5,8 +5,9 @@
 import { createStore, isDemoMode } from './store.js';
 import {
   LIMITS, cleanPoll, parseYouTubeId, sortQuestions, pollPercentages, displayName,
+  summarizeAttendance, attendanceCsv, isPosterDataUrl,
 } from './logic.js';
-import { el, clear, formatTime, errorMessage } from './dom.js';
+import { el, clear, formatTime, formatDateTime, errorMessage } from './dom.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -17,6 +18,10 @@ const state = {
   pending: [],
   polls: [],
   chat: [],
+  attendance: [],
+  stats: { peak: 0 },
+  poster: null,
+  archive: [],
   setupDirty: false,
   setupFilled: false,
   subscribed: false,
@@ -257,7 +262,13 @@ function subscribe() {
     const box = $('mod-presence');
     box.hidden = isDemoMode();
     box.textContent = `${n} connected now`;
+    notePeak(n);
   });
+  store.onAttendance((list) => { state.attendance = list; });
+  store.onStats((stats) => { state.stats = stats; });
+  store.onPoster((poster) => { state.poster = poster; renderPoster(); });
+  store.onArchiveIndex((list) => { state.archive = list; renderArchive(); });
+  store.indexOldArchives().catch(() => {});
   store.onConnection((connected) => {
     if (!connected) showAlert('Connection lost. Reconnecting…', true);
     else if ($('mod-alert').textContent.startsWith('Connection lost')) showAlert('');
@@ -274,6 +285,8 @@ async function start() {
   bindSetup();
   bindChat();
   bindPolls();
+  bindPoster();
+  bindReports();
 
   try {
     state.store = await createStore();
@@ -309,3 +322,224 @@ async function start() {
 }
 
 start();
+
+// ---- peak audience ------------------------------------------------------------
+// The highest number of people connected at once while live, saved at most
+// every 15 seconds so a rush of arrivals does not mean a rush of writes.
+let peakSeen = 0;
+let peakTimer = null;
+function notePeak(count) {
+  if (state.webinar?.status !== 'live') return;
+  peakSeen = Math.max(peakSeen, count);
+  if (peakTimer) return;
+  peakTimer = setTimeout(() => {
+    peakTimer = null;
+    state.store.recordPeak(peakSeen).catch(() => {});
+  }, 15000);
+}
+
+// ---- waiting-screen picture -------------------------------------------------------
+function renderPoster() {
+  const box = clear($('mod-poster-preview'));
+  if (state.poster) box.append(el('img', { src: state.poster, alt: 'Waiting-screen picture' }));
+  else box.append(el('span', { text: 'No picture' }));
+  $('mod-poster-remove').hidden = !state.poster;
+}
+
+/** Shrink a chosen picture to at most 1280×720 and store it as a JPEG. */
+async function posterFromFile(file) {
+  const url = URL.createObjectURL(file);
+  try {
+    const img = await new Promise((resolve, reject) => {
+      const image = new Image();
+      image.onload = () => resolve(image);
+      image.onerror = reject;
+      image.src = url;
+    });
+    const scale = Math.min(1, 1280 / img.naturalWidth, 720 / img.naturalHeight);
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.max(1, Math.round(img.naturalWidth * scale));
+    canvas.height = Math.max(1, Math.round(img.naturalHeight * scale));
+    const ctx = canvas.getContext('2d');
+    ctx.fillStyle = '#0a1a3a'; // behind transparent parts of a PNG
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+    for (const quality of [0.82, 0.7, 0.55]) {
+      const data = canvas.toDataURL('image/jpeg', quality);
+      if (isPosterDataUrl(data)) return data;
+    }
+    return null;
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
+
+function bindPoster() {
+  const error = $('mod-poster-error');
+  $('mod-poster-file').addEventListener('change', async (event) => {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    error.hidden = true;
+    if (!file) return;
+    const fail = (text) => { error.textContent = text; error.hidden = false; };
+    if (!/^image\/(jpeg|png|webp)$/.test(file.type)) { fail('Please choose a JPEG, PNG or WebP picture.'); return; }
+    if (file.size > 25 * 1024 * 1024) { fail('That picture is too large. Please choose one under 25 MB.'); return; }
+    let data;
+    try { data = await posterFromFile(file); } catch { data = null; }
+    if (!data) { fail('That picture could not be prepared. Please try another one.'); return; }
+    run(state.store.setPoster(data), 'Picture saved. It appears behind the countdown.');
+  });
+  $('mod-poster-remove').addEventListener('click', () => {
+    if (!window.confirm('Remove the waiting-screen picture?')) return;
+    run(state.store.setPoster(null), 'Picture removed.');
+  });
+}
+
+// ---- reports ----------------------------------------------------------------------
+let regionNames = null;
+try { regionNames = new Intl.DisplayNames(['en'], { type: 'region' }); } catch { /* old browser */ }
+const countryName = (code) => {
+  if (!code) return 'Unknown';
+  try { return regionNames?.of(code) || code; } catch { return code; }
+};
+const asList = (value) => (Array.isArray(value)
+  ? value
+  : Object.entries(value || {}).map(([id, item]) => ({ id, ...item })));
+
+const tile = (value, label) => el('div', { class: 'live-report-tile' },
+  el('span', { class: 'live-report-value', text: String(value) }),
+  el('span', { class: 'live-report-label', text: label }));
+
+const barRow = (label, count, percent) => {
+  const bar = el('span', { class: 'live-poll-bar' });
+  bar.style.width = `${percent}%`;
+  return el('div', { class: 'live-poll-result' }, bar,
+    el('span', { class: 'live-poll-label', text: label }),
+    el('span', { class: 'live-poll-percent', text: `${count} · ${percent}%` }));
+};
+
+function downloadCsv(list, title, when) {
+  const csv = `﻿${attendanceCsv(list, countryName)}`; // the mark lets Excel read Turkish letters
+  const day = new Date(when || Date.now()).toISOString().slice(0, 10);
+  const slug = (title || 'webinar').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40) || 'webinar';
+  const link = el('a', {
+    href: URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' })),
+    download: `physiohead-${slug}-${day}.csv`,
+  });
+  document.body.append(link);
+  link.click();
+  setTimeout(() => { URL.revokeObjectURL(link.href); link.remove(); }, 1000);
+}
+
+/** Fill and open the report window. */
+function showReport({ kicker, webinar, attendance, stats, questions, polls, chatCount }) {
+  const people = asList(attendance);
+  const summary = summarizeAttendance(people);
+  const approved = asList(questions);
+  const pollList = asList(polls).filter((p) => p.status !== 'draft');
+  const body = clear($('mod-report-body'));
+
+  $('mod-report-kicker').textContent = kicker;
+  $('mod-report-title').textContent = webinar?.title || 'Untitled webinar';
+  $('mod-report-date').textContent = webinar?.startsAt ? formatDateTime(webinar.startsAt) : '';
+
+  body.append(el('div', { class: 'live-report-tiles' },
+    tile(summary.viewers, 'viewers'),
+    tile(stats?.peak || 0, 'at the same time (most)'),
+    tile(`${summary.avgMinutes} min`, 'average watch time'),
+    tile(approved.length, 'questions'),
+    // The live chat list only holds the newest 100, so the count is shown once archived.
+    chatCount == null ? null : tile(chatCount, 'chat messages')));
+
+  if (!summary.viewers) {
+    body.append(el('p', { class: 'live-mod-none', text: 'No viewers were counted. Viewers are counted only while the webinar is live.' }));
+  }
+
+  if (summary.countries.length) {
+    body.append(el('h3', { text: 'Countries' }));
+    body.append(el('div', { class: 'live-poll-options' }, summary.countries.map((c) => barRow(
+      countryName(c.code), c.count, Math.round((c.count / summary.viewers) * 100),
+    ))));
+    body.append(el('p', { class: 'live-mod-hint', text: 'Countries are estimated from each viewer’s time zone, so neighbouring countries in the same time zone can be mixed up.' }));
+  }
+
+  if (pollList.length) {
+    body.append(el('h3', { text: 'Polls' }));
+    pollList.forEach((poll) => {
+      const counts = (poll.options || []).map((_, i) => Number(poll.counts?.[i]) || 0);
+      const percents = pollPercentages(counts);
+      body.append(el('div', { class: 'live-poll' },
+        el('h4', { class: 'live-poll-question', text: poll.question }),
+        el('div', { class: 'live-poll-options' }, (poll.options || []).map((option, i) => barRow(option, counts[i], percents[i])))));
+    });
+  }
+
+  body.append(el('h3', { text: `People who gave their name (${summary.participants.length})` }));
+  if (!summary.participants.length) {
+    body.append(el('p', { class: 'live-mod-none', text: 'Nobody introduced themselves. Names are only known for people who asked a question or chatted.' }));
+  } else {
+    const rows = summary.participants.map((p) => el('tr', {},
+      el('td', { text: p.name }), el('td', { text: p.role || '' }),
+      el('td', { text: p.country ? countryName(p.country) : '' }), el('td', { text: String(p.minutes || 0) })));
+    body.append(el('div', { class: 'live-report-tablewrap' }, el('table', { class: 'live-report-table' },
+      el('thead', {}, el('tr', {}, el('th', { text: 'Name' }), el('th', { text: 'Profession' }), el('th', { text: 'Country' }), el('th', { text: 'Minutes' }))),
+      el('tbody', {}, rows))));
+  }
+
+  if (people.length) {
+    body.append(el('div', { class: 'live-mod-actions' }, el('button', {
+      type: 'button',
+      class: 'button primary',
+      text: 'Download spreadsheet (CSV)',
+      onClick: () => downloadCsv(people, webinar?.title, webinar?.startsAt),
+    })));
+  }
+
+  const dialog = $('mod-report');
+  if (typeof dialog.showModal === 'function') dialog.showModal();
+  else dialog.setAttribute('open', '');
+}
+
+function renderArchive() {
+  const box = clear($('mod-archive'));
+  if (!state.archive?.length) {
+    box.append(el('p', { class: 'live-mod-none', text: 'No past webinars yet.' }));
+    return;
+  }
+  state.archive.forEach((entry) => {
+    const when = entry.startsAt || entry.archivedAt;
+    box.append(el('article', { class: 'live-mod-row' },
+      el('div', { class: 'live-mod-row-body' },
+        el('p', { class: 'live-question-text', text: entry.title || 'Untitled webinar' }),
+        el('p', { class: 'live-byline' },
+          el('span', { text: when ? formatDateTime(when) : '' }),
+          el('span', { text: `${entry.viewers || 0} viewers` }),
+          entry.peak ? el('span', { text: `most at once: ${entry.peak}` }) : null)),
+      el('div', { class: 'live-mod-row-actions' },
+        mini('View report', async () => {
+          try {
+            const full = await state.store.getArchive(entry.id);
+            if (!full) { showAlert('This report could not be found.'); return; }
+            showReport({ kicker: 'Past webinar', ...full });
+          } catch (error) { showAlert(errorMessage(error)); }
+        }, 'is-primary'),
+        mini('Delete', () => {
+          if (!window.confirm(`Delete the report for "${entry.title || 'Untitled webinar'}"? This cannot be undone.`)) return;
+          run(state.store.deleteArchive(entry.id), 'Report deleted.');
+        }))));
+  });
+}
+
+function bindReports() {
+  $('mod-report-current').addEventListener('click', () => showReport({
+    kicker: state.webinar?.status === 'live' ? 'Live now' : 'This webinar',
+    webinar: state.webinar,
+    attendance: state.attendance,
+    stats: state.stats,
+    questions: state.questions,
+    polls: state.polls,
+  }));
+  const dialog = $('mod-report');
+  dialog.querySelector('.live-report-close').addEventListener('click', () => dialog.close());
+  dialog.addEventListener('click', (event) => { if (event.target === dialog) dialog.close(); });
+}
