@@ -9,7 +9,7 @@
  * costs almost nothing, and checks again every two minutes.
  */
 import { firebaseConfig } from './config.js';
-import { countdownParts } from './logic.js';
+import { countdownParts, isOnAirStatus } from './logic.js';
 
 const LIVE_PAGES = /\/live(-[a-z]+)?\.html$/; // the live pages themselves need no signal
 const CHECK_EVERY_MS = 2 * 60 * 1000;
@@ -21,7 +21,7 @@ function loadStyles() {
     stylesReady = new Promise((resolve) => {
       const link = document.createElement('link');
       link.rel = 'stylesheet';
-      link.href = new URL('../../css/live.css?v=c37bf8fecb', import.meta.url).href;
+      link.href = new URL('../../css/live.css?v=53e20e1ba9', import.meta.url).href;
       link.onload = resolve;
       link.onerror = resolve;
       document.head.append(link);
@@ -94,7 +94,7 @@ function showSignals(webinar) {
   navLink?.classList.remove('nav-live');
   navLink?.querySelector('.nav-live-dot')?.remove();
   removeBanner();
-  if (webinar?.status !== 'live') {
+  if (!isOnAirStatus(webinar?.status)) {
     // A webinar with a saved start time gets a countdown banner on the home page.
     if (webinar?.status === 'scheduled' && webinar.startsAt) showBanner(webinar, 'scheduled');
     else { clearInterval(fastCheck); fastCheck = null; }
@@ -117,7 +117,7 @@ async function check() {
     const response = await fetch(url, { signal: AbortSignal.timeout(6000) });
     if (!response.ok) return;
     const webinar = await response.json();
-    if (webinar?.status === 'live' || webinar?.status === 'scheduled') await loadStyles();
+    if (isOnAirStatus(webinar?.status) || webinar?.status === 'scheduled') await loadStyles();
     showSignals(webinar);
   } catch {
     // Offline or blocked: leave the page as it is.

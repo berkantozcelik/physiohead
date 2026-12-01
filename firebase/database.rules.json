@@ -21,7 +21,7 @@
         ".validate": "newData.isString() && (newData.val() === '' || (newData.val().length === 11 && newData.val().matches(/^[A-Za-z0-9_-]+$/)))"
       },
       "status": {
-        ".validate": "newData.val() === 'scheduled' || newData.val() === 'live' || newData.val() === 'ended' || newData.val() === 'poster'"
+        ".validate": "newData.val() === 'scheduled' || newData.val() === 'live' || newData.val() === 'break' || newData.val() === 'ended' || newData.val() === 'poster'"
       },
       "chatLocked": {
         ".validate": "newData.isBoolean()"

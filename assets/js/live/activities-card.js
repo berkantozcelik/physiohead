@@ -7,15 +7,16 @@
  */
 import { firebaseConfig } from './config.js';
 import { el, formatDateTime } from './dom.js';
+import { isOnAirStatus } from './logic.js';
 
 const card = document.getElementById('live-card');
 const forcedDemo = new URLSearchParams(window.location.search).get('demo') === '1';
 
 function show(webinar) {
-  const visible = webinar && (webinar.status === 'live' || webinar.status === 'scheduled') && webinar.title;
+  const visible = webinar && (isOnAirStatus(webinar.status) || webinar.status === 'scheduled') && webinar.title;
   card.hidden = !visible;
   if (!visible) return;
-  const live = webinar.status === 'live';
+  const live = isOnAirStatus(webinar.status);
   card.href = forcedDemo ? 'live.html?demo=1' : 'live.html';
   card.replaceChildren(
     el('span', { class: 'live-card-body' },

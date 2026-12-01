@@ -198,3 +198,8 @@ export function archiveIndexEntry(id, entry) {
 export function isClosedStatus(status) {
   return status === 'ended' || status === 'poster';
 }
+
+/** Statuses in which the webinar is on air: live, or a short break. */
+export function isOnAirStatus(status) {
+  return status === 'live' || status === 'break';
+}

@@ -7,7 +7,7 @@ import { firebaseConfig } from './config.js';
 import { mountPlayer } from './player.js';
 import {
   LIMITS, cleanText, sortQuestions, pollPercentages, countdownParts, displayName, countryFromTimeZone,
-  isClosedStatus,
+  isClosedStatus, isOnAirStatus,
 } from './logic.js';
 import { TIME_ZONE_COUNTRIES } from './tz-countries.js';
 import {
@@ -104,7 +104,7 @@ function fillCountries() {
 /** Ask once, when a webinar is planned or live, unless the country is known. */
 function maybeWelcome() {
   const status = state.webinar?.status;
-  if (welcomeShown || state.profile?.country || (status !== 'scheduled' && status !== 'live')) return;
+  if (welcomeShown || state.profile?.country || (status !== 'scheduled' && !isOnAirStatus(status))) return;
   welcomeShown = true;
   fillCountries();
   $('live-welcome-name').value = state.profile?.name || '';
@@ -146,7 +146,8 @@ function saveProfile(profile) {
  * location is looked up.
  */
 function updateAttendance() {
-  const live = state.webinar?.status === 'live' && state.uid && !state.readOnly;
+  // Viewers keep being counted during a short break.
+  const live = isOnAirStatus(state.webinar?.status) && state.uid && !state.readOnly;
   if (live && !state.stopAttendance) {
     // Mark as started first: starting can trigger an update that calls this again.
     let stop = () => {};
@@ -238,11 +239,18 @@ function showPoster(webinar) {
   }
 }
 
-/** "Back to poster view": the picture again, with a thank-you note. */
+/** "Back to poster view" at the end: the picture again, with a thank-you note. */
 function renderThankYou(webinar) {
   showPoster(webinar);
-  frameMessage('PhysioHead Webinars', 'Thank you for watching',
+  frameMessage('PhysioHead Webinars', 'Thank you for coming',
     el('p', { class: 'live-frame-sub', text: 'We hope to see you at the next PhysioHead webinar.' }));
+}
+
+/** "Back to poster view" for a short break: Q&A and chat stay open. */
+function renderBreak(webinar) {
+  showPoster(webinar);
+  frameMessage('PhysioHead Webinars', 'We will be back soon',
+    el('p', { class: 'live-frame-sub', text: 'The webinar will continue shortly. Please stay on this page.' }));
 }
 
 function renderCountdown(webinar) {
@@ -284,7 +292,9 @@ function renderStage() {
 
   badge.hidden = !webinar;
   badge.className = `live-badge is-${webinar?.status || 'none'}`;
-  badge.textContent = { live: 'Live', scheduled: 'Upcoming', ended: 'Replay', poster: 'Ended' }[webinar?.status] || '';
+  badge.textContent = {
+    live: 'Live', break: 'Short break', scheduled: 'Upcoming', ended: 'Replay', poster: 'Ended',
+  }[webinar?.status] || '';
 
   if (key === state.playerKey) return; // do not restart the video for unrelated updates
   state.playerKey = key;
@@ -302,6 +312,8 @@ function renderStage() {
     renderCountdown(webinar);
   } else if (webinar.status === 'poster') {
     renderThankYou(webinar);
+  } else if (webinar.status === 'break') {
+    renderBreak(webinar);
   } else if (webinar.videoId) {
     // The video starts by itself (muted, as browsers require) for the live
     // broadcast and for the replay.
@@ -648,7 +660,7 @@ async function start() {
     if (poster === state.poster) return;
     state.poster = poster;
     // Redraw the waiting screen with the new picture (the video is left alone).
-    if (state.webinar?.status === 'scheduled' || state.webinar?.status === 'poster') { state.playerKey = ''; renderStage(); }
+    if (['scheduled', 'poster', 'break'].includes(state.webinar?.status)) { state.playerKey = ''; renderStage(); }
   });
   store.onQuestions((list) => { state.questions = list; drawQuestions(); });
   store.onPolls((list) => { state.polls = list; drawPolls(); });

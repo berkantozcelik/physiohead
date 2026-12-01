@@ -12,7 +12,7 @@ import {
 } from './logic.js';
 
 const KEY = 'physiohead-live-demo';
-const STATUSES = ['scheduled', 'live', 'ended', 'poster'];
+const STATUSES = ['scheduled', 'live', 'break', 'ended', 'poster'];
 
 const emptyRoom = () => ({
   webinar: null,

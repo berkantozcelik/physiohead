@@ -174,9 +174,12 @@ If the Q&A side ever fails, the video carries on and the audience sees
 
 ### B4. Ending
 
-1. While you wrap up, you can press **Back to poster view**: the video is
-   replaced by the waiting-screen picture with "Thank you for watching", and
-   Q&A and chat close. **Go live** brings the video back.
+1. **Back to poster view** replaces the video with the waiting-screen picture
+   and a message you choose next to the button:
+   - **We will be back soon:** for a break. Q&A and chat stay open and viewers
+     are still counted.
+   - **Thank you for coming:** at the end. Q&A and chat close.
+   **Go live** brings the video back.
 2. End the live stream in Zoom.
 3. Press **End webinar** on the moderator desk if you want the replay shown
    instead. The page shows the replay (the same YouTube video) and Q&A, polls

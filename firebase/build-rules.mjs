@@ -47,7 +47,7 @@ const rules = {
     speakers: { '.validate': optionalText(300) },
     description: { '.validate': optionalText(1500) },
     videoId: { '.validate': "newData.isString() && (newData.val() === '' || (newData.val().length === 11 && newData.val().matches(/^[A-Za-z0-9_-]+$/)))" },
-    status: { '.validate': oneOf('scheduled', 'live', 'ended', 'poster') },
+    status: { '.validate': oneOf('scheduled', 'live', 'break', 'ended', 'poster') },
     chatLocked: { '.validate': 'newData.isBoolean()' },
     chatSlowSeconds: { '.validate': oneOf(0, 10, 30, 60) },
     $other: NO,

@@ -56,7 +56,9 @@ async function start() {
       const badge = $('speaker-badge');
       badge.hidden = !w;
       badge.className = `live-badge is-${w?.status || 'none'}`;
-      badge.textContent = { live: 'Live', scheduled: 'Not live yet', ended: 'Ended', poster: 'Ended' }[w?.status] || '';
+      badge.textContent = {
+        live: 'Live', break: 'Short break', scheduled: 'Not live yet', ended: 'Ended', poster: 'Ended',
+      }[w?.status] || '';
     });
     store.onQuestions(renderQuestions);
     store.onPolls(renderPoll);

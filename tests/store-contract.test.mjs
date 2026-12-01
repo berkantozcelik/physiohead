@@ -233,6 +233,10 @@ export function runContract(name, makeRoom) {
       await mod.setStatus('live');
       await until(() => webinar.value.status === 'live', 'back to live');
 
+      // A short break ("We will be back soon"): Q&A and chat stay open.
+      await mod.setStatus('break');
+      await until(() => webinar.value.status === 'break', 'break');
+
       await a.submitQuestion({ text: 'Q', ...who });
       await a.sendChat({ text: 'C', ...who });
       await mod.createPoll({ question: 'P?', options: ['a', 'b'] });

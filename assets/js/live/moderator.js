@@ -71,19 +71,25 @@ function renderStatus() {
   const status = w?.status || 'scheduled';
   const badge = $('mod-badge');
   badge.className = `live-badge is-${status}`;
-  badge.textContent = { live: 'Live', scheduled: 'Not live', ended: 'Ended', poster: 'Poster view' }[status];
+  badge.textContent = {
+    live: 'Live', break: 'Break (poster)', scheduled: 'Not live', ended: 'Ended', poster: 'Ended (poster)',
+  }[status];
 
   const hasVideo = !!parseYouTubeId(w?.videoId || '');
   $('mod-go-live').disabled = status === 'live';
-  $('mod-poster-view').disabled = status !== 'live' && status !== 'ended';
-  $('mod-end').disabled = status !== 'live' && status !== 'poster';
+  // The poster can be shown from any on-air or finished state, and switched
+  // between its two messages; only the one already showing is pointless.
+  const chosen = $('mod-poster-message').value;
+  $('mod-poster-view').disabled = status === 'scheduled' || status === chosen;
+  $('mod-end').disabled = !['live', 'break', 'poster'].includes(status);
   $('mod-status-hint').textContent = {
     scheduled: hasVideo
       ? 'The audience sees a countdown. Press Go live once the Zoom broadcast is running on YouTube.'
       : 'The audience sees a countdown. When the broadcast starts, paste its YouTube link above and press Go live.',
     live: 'The audience is watching the broadcast now.',
     ended: 'The audience sees the replay. Q&A and chat are closed. Reset when you are ready to set up the next webinar.',
-    poster: 'The audience sees the waiting-screen picture with "Thank you for watching". Q&A and chat are closed. Press Go live to bring the video back, End webinar to show the replay, or Reset when you are done.',
+    poster: 'The audience sees the waiting-screen picture with "Thank you for coming". Q&A and chat are closed. Press Go live to bring the video back, End webinar to show the replay, or Reset when you are done.',
+    break: 'The audience sees the waiting-screen picture with "We will be back soon". Q&A and chat stay open. Press Go live to bring the video back.',
   }[status];
 
   $('mod-slow').value = String(w?.chatSlowSeconds || 0);
@@ -132,8 +138,11 @@ function bindSetup() {
     run(state.store.setStatus('live'), 'You are live. The audience now sees the broadcast.');
   });
   $('mod-poster-view').addEventListener('click', () => {
-    run(state.store.setStatus('poster'), 'The audience now sees the picture with "Thank you for watching".');
+    const choice = $('mod-poster-message').value === 'poster' ? 'poster' : 'break';
+    const text = choice === 'poster' ? 'Thank you for coming' : 'We will be back soon';
+    run(state.store.setStatus(choice), `The audience now sees the picture with "${text}".`);
   });
+  $('mod-poster-message').addEventListener('change', renderStatus);
   $('mod-end').addEventListener('click', () => {
     if (!window.confirm('End the webinar? The audience will see the replay, and Q&A and chat will close.')) return;
     run(state.store.setStatus('ended'), 'Webinar ended.');
@@ -352,7 +361,7 @@ start();
 let peakSeen = 0;
 let peakTimer = null;
 function notePeak(count) {
-  if (state.webinar?.status !== 'live') return;
+  if (state.webinar?.status !== 'live' && state.webinar?.status !== 'break') return;
   peakSeen = Math.max(peakSeen, count);
   if (peakTimer) return;
   peakTimer = setTimeout(() => {
@@ -553,7 +562,7 @@ function renderArchive() {
 
 function bindReports() {
   $('mod-report-current').addEventListener('click', () => showReport({
-    kicker: state.webinar?.status === 'live' ? 'Live now' : 'This webinar',
+    kicker: ['live', 'break'].includes(state.webinar?.status) ? 'Live now' : 'This webinar',
     webinar: state.webinar,
     attendance: state.attendance,
     stats: state.stats,

@@ -99,6 +99,11 @@
   animation: livePulse 1.6s ease-in-out infinite;
 }
 
+.live-badge.is-break {
+  background: var(--live-amber);
+  color: #fff;
+}
+
 .live-badge.is-ended,
 .live-badge.is-poster {
   background: rgba(13, 148, 136, 0.12);
@@ -1869,4 +1874,17 @@ body.live-speaker {
 .live-welcome .button {
   justify-content: center;
   margin-top: 1rem;
+}
+
+.live-mod-poster-choice {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.live-mod-poster-choice select {
+  width: auto;
+  padding: 0.45rem 0.6rem;
+  font-size: 0.85rem;
 }

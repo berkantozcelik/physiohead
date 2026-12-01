@@ -20,7 +20,7 @@ async function loadSdk() {
   return { app, auth, database };
 }
 
-const STATUSES = ['scheduled', 'live', 'ended', 'poster'];
+const STATUSES = ['scheduled', 'live', 'break', 'ended', 'poster'];
 
 const toList = (obj) => Object.entries(obj || {}).map(([id, v]) => ({ id, ...v }));
 
