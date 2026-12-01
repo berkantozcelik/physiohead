@@ -178,7 +178,7 @@ If the Q&A side ever fails, the video carries on and the audience sees
    and a message you choose next to the button:
    - **We will be back soon:** for a break. Q&A and chat stay open and viewers
      are still counted.
-   - **Thank you for coming:** at the end. Q&A and chat close.
+   - **Thank you for attending:** at the end. Q&A and chat close.
    **Go live** brings the video back.
 2. End the live stream in Zoom.
 3. Press **End webinar** on the moderator desk if you want the replay shown

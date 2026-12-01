@@ -88,7 +88,7 @@ function renderStatus() {
       : 'The audience sees a countdown. When the broadcast starts, paste its YouTube link above and press Go live.',
     live: 'The audience is watching the broadcast now.',
     ended: 'The audience sees the replay. Q&A and chat are closed. Reset when you are ready to set up the next webinar.',
-    poster: 'The audience sees the waiting-screen picture with "Thank you for coming". Q&A and chat are closed. Press Go live to bring the video back, End webinar to show the replay, or Reset when you are done.',
+    poster: 'The audience sees the waiting-screen picture with "Thank you for attending". Q&A and chat are closed. Press Go live to bring the video back, End webinar to show the replay, or Reset when you are done.',
     break: 'The audience sees the waiting-screen picture with "We will be back soon". Q&A and chat stay open. Press Go live to bring the video back.',
   }[status];
 
@@ -139,7 +139,7 @@ function bindSetup() {
   });
   $('mod-poster-view').addEventListener('click', () => {
     const choice = $('mod-poster-message').value === 'poster' ? 'poster' : 'break';
-    const text = choice === 'poster' ? 'Thank you for coming' : 'We will be back soon';
+    const text = choice === 'poster' ? 'Thank you for attending' : 'We will be back soon';
     run(state.store.setStatus(choice), `The audience now sees the picture with "${text}".`);
   });
   $('mod-poster-message').addEventListener('change', renderStatus);

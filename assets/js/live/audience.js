@@ -242,8 +242,8 @@ function showPoster(webinar) {
 /** "Back to poster view" at the end: the picture again, with a thank-you note. */
 function renderThankYou(webinar) {
   showPoster(webinar);
-  frameMessage('PhysioHead Webinars', 'Thank you for coming',
-    el('p', { class: 'live-frame-sub', text: 'We hope to see you at the next PhysioHead webinar.' }));
+  frameMessage('PhysioHead Webinars', 'Thank you for attending',
+    el('p', { class: 'live-frame-sub', text: 'We look forward to welcoming you to the next PhysioHead webinar.' }));
 }
 
 /** "Back to poster view" for a short break: Q&A and chat stay open. */
