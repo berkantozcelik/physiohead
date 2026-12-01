@@ -174,14 +174,18 @@ If the Q&A side ever fails, the video carries on and the audience sees
 
 ### B4. Ending
 
-1. End the live stream in Zoom.
-2. Press **End webinar** on the moderator desk. The page shows the replay (the
-   same YouTube video) and Q&A, polls and chat become read-only.
-3. To add the recording to the webinar library, copy the card in
+1. While you wrap up, you can press **Back to poster view**: the video is
+   replaced by the waiting-screen picture with "Thank you for watching", and
+   Q&A and chat close. **Go live** brings the video back.
+2. End the live stream in Zoom.
+3. Press **End webinar** on the moderator desk if you want the replay shown
+   instead. The page shows the replay (the same YouTube video) and Q&A, polls
+   and chat become read-only.
+4. To add the recording to the webinar library, copy the card in
    `activities.html` as its comment explains, using the same video ID.
-4. Open **Reports → Report for this webinar** to see viewers, countries and
+5. Open **Reports → Report for this webinar** to see viewers, countries and
    watch time, and download the spreadsheet if you need it.
-5. When the replay no longer needs to be on the live page, press **Reset for
+6. When the webinar no longer needs to be on the live page, press **Reset for
    next webinar**. Questions and polls are moved to an archive in Firebase
    (`archive` in the database); chat is deleted; the webinar details are cleared
    and the live page shows "No live webinar is planned" until you set up the next one.

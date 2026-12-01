@@ -99,7 +99,8 @@
   animation: livePulse 1.6s ease-in-out infinite;
 }
 
-.live-badge.is-ended {
+.live-badge.is-ended,
+.live-badge.is-poster {
   background: rgba(13, 148, 136, 0.12);
   color: var(--sea);
 }

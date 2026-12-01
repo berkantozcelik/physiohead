@@ -5,7 +5,7 @@
  * checks in this file only exist to give people a clear message first.
  */
 import {
-  LIMITS, SLOW_MODES, cleanText, cleanPoll, chatWaitSeconds, questionWaitSeconds, storeError, isPosterDataUrl, archiveIndexEntry,
+  LIMITS, SLOW_MODES, cleanText, cleanPoll, chatWaitSeconds, questionWaitSeconds, storeError, isPosterDataUrl, archiveIndexEntry, isClosedStatus,
 } from './logic.js';
 
 export const FIREBASE_SDK_VERSION = '13.3.0';
@@ -20,7 +20,7 @@ async function loadSdk() {
   return { app, auth, database };
 }
 
-const STATUSES = ['scheduled', 'live', 'ended'];
+const STATUSES = ['scheduled', 'live', 'ended', 'poster'];
 
 const toList = (obj) => Object.entries(obj || {}).map(([id, v]) => ({ id, ...v }));
 
@@ -178,7 +178,7 @@ export async function createFirebaseStore({ config, sdk, emulator, appName, hear
       const clean = cleanText(text, LIMITS.question);
       if (!clean) throw storeError('invalid');
       const who = profile({ name, role });
-      if (mirror.webinar?.status === 'ended') throw storeError('locked');
+      if (isClosedStatus(mirror.webinar?.status)) throw storeError('locked');
       const wait = questionWaitSeconds(now(), mirror.pendingLast);
       if (wait > 0) throw storeError('too-fast', { wait });
       const qid = D.push(ref(`pending/${uid}`)).key;
@@ -220,7 +220,7 @@ export async function createFirebaseStore({ config, sdk, emulator, appName, hear
       const clean = cleanText(text, LIMITS.chat);
       if (!clean) throw storeError('invalid');
       const who = profile({ name, role });
-      if (mirror.webinar?.chatLocked || mirror.webinar?.status === 'ended') throw storeError('locked');
+      if (mirror.webinar?.chatLocked || isClosedStatus(mirror.webinar?.status)) throw storeError('locked');
       const wait = chatWaitSeconds(now(), mirror.chatLast, mirror.webinar?.chatSlowSeconds || 0);
       if (wait > 0) throw storeError('too-fast', { wait });
       const mid = D.push(ref('chat')).key;
@@ -236,7 +236,7 @@ export async function createFirebaseStore({ config, sdk, emulator, appName, hear
         if (translate(error).code !== 'denied') throw error;
         // The server said no although our own check passed. Find out why.
         const fresh = (await D.get(ref('webinar')).catch(() => null))?.val();
-        if (fresh?.chatLocked || fresh?.status === 'ended') throw storeError('locked');
+        if (fresh?.chatLocked || isClosedStatus(fresh?.status)) throw storeError('locked');
         throw storeError('too-fast', { wait: Math.max(fresh?.chatSlowSeconds || 0, LIMITS.chatFloor) });
       }
     }),

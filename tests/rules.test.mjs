@@ -161,6 +161,11 @@ test('audience: chat respects identity, limits, the 3 s floor, slow mode and loc
   await seed({ 'webinar/chatLocked': false, 'webinar/status': 'ended' });
   await assertFails(sendChat(env.authenticatedContext('dave').database(), 'dave', 'm11', chatMsg('dave')), 'webinar ended');
   await assertFails(askQuestion(env.authenticatedContext('dave').database(), 'dave', 'qz'), 'webinar ended');
+
+  await seed({ 'webinar/status': 'poster' });
+  await assertFails(sendChat(env.authenticatedContext('erin').database(), 'erin', 'm12', chatMsg('erin')), 'poster view');
+  await assertFails(askQuestion(env.authenticatedContext('erin').database(), 'erin', 'qy'), 'poster view');
+  await assertSucceeds(mod.ref('webinar/status').set('poster'));
 });
 
 test('audience cannot touch moderator territory', async () => {

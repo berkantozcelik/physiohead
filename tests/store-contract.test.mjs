@@ -225,6 +225,14 @@ export function runContract(name, makeRoom) {
       await until(() => webinar.value.status === 'live', 'live');
       await rejectsWith(mod.setStatus('paused'), 'invalid');
 
+      // "Back to poster view": the video goes away and Q&A and chat close.
+      await mod.setStatus('poster');
+      await until(() => webinar.value.status === 'poster', 'poster view');
+      await rejectsWith(a.sendChat({ text: 'After the end', ...who }), 'locked');
+      await rejectsWith(a.submitQuestion({ text: 'After the end', ...who }), 'locked');
+      await mod.setStatus('live');
+      await until(() => webinar.value.status === 'live', 'back to live');
+
       await a.submitQuestion({ text: 'Q', ...who });
       await a.sendChat({ text: 'C', ...who });
       await mod.createPoll({ question: 'P?', options: ['a', 'b'] });

@@ -21,7 +21,7 @@
         ".validate": "newData.isString() && (newData.val() === '' || (newData.val().length === 11 && newData.val().matches(/^[A-Za-z0-9_-]+$/)))"
       },
       "status": {
-        ".validate": "newData.val() === 'scheduled' || newData.val() === 'live' || newData.val() === 'ended'"
+        ".validate": "newData.val() === 'scheduled' || newData.val() === 'live' || newData.val() === 'ended' || newData.val() === 'poster'"
       },
       "chatLocked": {
         ".validate": "newData.isBoolean()"
@@ -44,7 +44,7 @@
       "$uid": {
         ".read": "auth != null && auth.uid === $uid",
         "$qid": {
-          ".write": "auth != null && auth.uid === $uid && !data.exists() && newData.exists() && root.child('webinar/status').val() !== 'ended' && $qid.length === 20 && $qid.matches(/^-[A-Za-z0-9_-]+$/) && (!root.child('pendingLast').child($uid).exists() || now - root.child('pendingLast').child($uid).child('at').val() >= 20000) && newData.parent().parent().parent().child('pendingLast').child($uid).child('at').val() === now && newData.parent().parent().parent().child('pendingLast').child($uid).child('id').val() === $qid",
+          ".write": "auth != null && auth.uid === $uid && !data.exists() && newData.exists() && (root.child('webinar/status').val() !== 'ended' && root.child('webinar/status').val() !== 'poster') && $qid.length === 20 && $qid.matches(/^-[A-Za-z0-9_-]+$/) && (!root.child('pendingLast').child($uid).exists() || now - root.child('pendingLast').child($uid).child('at').val() >= 20000) && newData.parent().parent().parent().child('pendingLast').child($uid).child('at').val() === now && newData.parent().parent().parent().child('pendingLast').child($uid).child('id').val() === $qid",
           ".validate": "newData.hasChildren(['text', 'name', 'role', 'createdAt'])",
           "text": {
             ".validate": "newData.isString() && newData.val().length <= 300 && newData.val().matches(/[^ ]/)"
@@ -153,7 +153,7 @@
         "createdAt"
       ],
       "$mid": {
-        ".write": "auth != null && !data.exists() && newData.exists() && newData.child('uid').val() === auth.uid && root.child('webinar/status').val() !== 'ended' && $mid.length === 20 && $mid.matches(/^-[A-Za-z0-9_-]+$/) && root.child('webinar/chatLocked').val() !== true && (!root.child('chatLast').child(auth.uid).exists() || (now - root.child('chatLast').child(auth.uid).child('at').val() >= 3000 && (!root.child('webinar/chatSlowSeconds').isNumber() || now - root.child('chatLast').child(auth.uid).child('at').val() >= root.child('webinar/chatSlowSeconds').val() * 1000))) && newData.parent().parent().child('chatLast').child(auth.uid).child('at').val() === now && newData.parent().parent().child('chatLast').child(auth.uid).child('id').val() === $mid",
+        ".write": "auth != null && !data.exists() && newData.exists() && newData.child('uid').val() === auth.uid && (root.child('webinar/status').val() !== 'ended' && root.child('webinar/status').val() !== 'poster') && $mid.length === 20 && $mid.matches(/^-[A-Za-z0-9_-]+$/) && root.child('webinar/chatLocked').val() !== true && (!root.child('chatLast').child(auth.uid).exists() || (now - root.child('chatLast').child(auth.uid).child('at').val() >= 3000 && (!root.child('webinar/chatSlowSeconds').isNumber() || now - root.child('chatLast').child(auth.uid).child('at').val() >= root.child('webinar/chatSlowSeconds').val() * 1000))) && newData.parent().parent().child('chatLast').child(auth.uid).child('at').val() === now && newData.parent().parent().child('chatLast').child(auth.uid).child('id').val() === $mid",
         ".validate": "newData.hasChildren(['uid', 'name', 'role', 'text', 'createdAt'])",
         "uid": {
           ".validate": "newData.isString()"

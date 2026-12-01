@@ -71,17 +71,19 @@ function renderStatus() {
   const status = w?.status || 'scheduled';
   const badge = $('mod-badge');
   badge.className = `live-badge is-${status}`;
-  badge.textContent = { live: 'Live', scheduled: 'Not live', ended: 'Ended' }[status];
+  badge.textContent = { live: 'Live', scheduled: 'Not live', ended: 'Ended', poster: 'Poster view' }[status];
 
   const hasVideo = !!parseYouTubeId(w?.videoId || '');
   $('mod-go-live').disabled = status === 'live';
-  $('mod-end').disabled = status !== 'live';
+  $('mod-poster-view').disabled = status !== 'live' && status !== 'ended';
+  $('mod-end').disabled = status !== 'live' && status !== 'poster';
   $('mod-status-hint').textContent = {
     scheduled: hasVideo
       ? 'The audience sees a countdown. Press Go live once the Zoom broadcast is running on YouTube.'
       : 'The audience sees a countdown. When the broadcast starts, paste its YouTube link above and press Go live.',
     live: 'The audience is watching the broadcast now.',
     ended: 'The audience sees the replay. Q&A and chat are closed. Reset when you are ready to set up the next webinar.',
+    poster: 'The audience sees the waiting-screen picture with "Thank you for watching". Q&A and chat are closed. Press Go live to bring the video back, End webinar to show the replay, or Reset when you are done.',
   }[status];
 
   $('mod-slow').value = String(w?.chatSlowSeconds || 0);
@@ -128,6 +130,9 @@ function bindSetup() {
       if (!(await saveSetup(''))) return;
     }
     run(state.store.setStatus('live'), 'You are live. The audience now sees the broadcast.');
+  });
+  $('mod-poster-view').addEventListener('click', () => {
+    run(state.store.setStatus('poster'), 'The audience now sees the picture with "Thank you for watching".');
   });
   $('mod-end').addEventListener('click', () => {
     if (!window.confirm('End the webinar? The audience will see the replay, and Q&A and chat will close.')) return;

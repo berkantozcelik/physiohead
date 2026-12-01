@@ -7,7 +7,8 @@ import { writeFileSync } from 'node:fs';
 
 const MOD = "auth != null && root.child('moderators').child(auth.uid).val() === true";
 const SELF = 'auth != null && auth.uid === $uid';
-const NOT_ENDED = "root.child('webinar/status').val() !== 'ended'";
+// Q&A and chat are closed after the webinar: replay ('ended') or poster view ('poster').
+const NOT_ENDED = "(root.child('webinar/status').val() !== 'ended' && root.child('webinar/status').val() !== 'poster')";
 const text = (max) => `newData.isString() && newData.val().length <= ${max} && newData.val().matches(/[^ ]/)`; // at least one character that is not a space
 const optionalText = (max) => `newData.isString() && newData.val().length <= ${max}`;
 const oneOf = (...values) => values.map((v) => `newData.val() === ${JSON.stringify(v).replace(/"/g, "'")}`).join(' || ');
@@ -46,7 +47,7 @@ const rules = {
     speakers: { '.validate': optionalText(300) },
     description: { '.validate': optionalText(1500) },
     videoId: { '.validate': "newData.isString() && (newData.val() === '' || (newData.val().length === 11 && newData.val().matches(/^[A-Za-z0-9_-]+$/)))" },
-    status: { '.validate': oneOf('scheduled', 'live', 'ended') },
+    status: { '.validate': oneOf('scheduled', 'live', 'ended', 'poster') },
     chatLocked: { '.validate': 'newData.isBoolean()' },
     chatSlowSeconds: { '.validate': oneOf(0, 10, 30, 60) },
     $other: NO,

@@ -8,11 +8,11 @@
  */
 import {
   LIMITS, SLOW_MODES, cleanText, cleanPoll, chatWaitSeconds, questionWaitSeconds, storeError,
-  isPosterDataUrl, archiveIndexEntry,
+  isPosterDataUrl, archiveIndexEntry, isClosedStatus,
 } from './logic.js';
 
 const KEY = 'physiohead-live-demo';
-const STATUSES = ['scheduled', 'live', 'ended'];
+const STATUSES = ['scheduled', 'live', 'ended', 'poster'];
 
 const emptyRoom = () => ({
   webinar: null,
@@ -217,7 +217,7 @@ export function createDemoStore({
       const clean = cleanText(text, LIMITS.question);
       if (!clean) throw storeError('invalid');
       const who = profile({ name, role });
-      if (load().webinar?.status === 'ended') throw storeError('locked');
+      if (isClosedStatus(load().webinar?.status)) throw storeError('locked');
       const wait = questionWaitSeconds(now(), load().pendingLast[uid]);
       if (wait > 0) throw storeError('too-fast', { wait });
       mutate((room) => {
@@ -257,7 +257,7 @@ export function createDemoStore({
       if (!clean) throw storeError('invalid');
       const who = profile({ name, role });
       const room = load();
-      if (room.webinar?.chatLocked || room.webinar?.status === 'ended') throw storeError('locked');
+      if (room.webinar?.chatLocked || isClosedStatus(room.webinar?.status)) throw storeError('locked');
       const wait = chatWaitSeconds(now(), room.chatLast[uid], room.webinar?.chatSlowSeconds || 0);
       if (wait > 0) throw storeError('too-fast', { wait });
       mutate((r) => {

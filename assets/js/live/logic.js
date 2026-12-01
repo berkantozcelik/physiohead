@@ -190,3 +190,11 @@ export function archiveIndexEntry(id, entry) {
     questions: Object.keys(entry.questions || {}).length,
   };
 }
+
+/**
+ * Statuses in which Q&A, polls voting and chat are closed: the replay after
+ * "End webinar", and the poster with a thank-you note ("Back to poster view").
+ */
+export function isClosedStatus(status) {
+  return status === 'ended' || status === 'poster';
+}
